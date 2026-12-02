@@ -10,7 +10,6 @@ from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import issue_registry as ir
-import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
@@ -37,7 +36,7 @@ from custom_components.furbo.const import (
 from custom_components.furbo.discovery import rtsp_password
 
 from . import const as c
-from .conftest import setup_integration
+from .conftest import FakeSupervisor, setup_integration
 
 USER_INPUT = {CONF_EMAIL: c.EMAIL, CONF_PASSWORD: c.PASSWORD}
 
@@ -496,19 +495,11 @@ async def test_options_flow_prefills_discovered_bridge(
     mock_client: AsyncMock,
     mock_config_entry: MockConfigEntry,
     aioclient_mock: AiohttpClientMocker,
-    monkeypatch: pytest.MonkeyPatch,
+    supervisor: FakeSupervisor,
 ) -> None:
     """When the bridge add-on is running, its host is offered on the camera step."""
-    monkeypatch.setenv("SUPERVISOR_TOKEN", "supervisor-token")
-    aioclient_mock.get(
-        "http://supervisor/addons",
-        json={"data": {"addons": [{"slug": "abc_furbo_bridge", "state": "started"}]}},
-    )
-    aioclient_mock.get(
-        "http://supervisor/addons/abc_furbo_bridge/info",
-        json={
-            "data": {"hostname": "abc-furbo-bridge", "options": {"api_token": "tok"}}
-        },
+    supervisor.add(
+        "abc_furbo_bridge", hostname="abc-furbo-bridge", options={"api_token": "tok"}
     )
     # The add-on names a stream per camera, so the flow can offer the right one.
     aioclient_mock.get(
@@ -535,7 +526,7 @@ async def test_options_flow_offers_no_stream_it_cannot_name(
     mock_client: AsyncMock,
     mock_config_entry: MockConfigEntry,
     aioclient_mock: AiohttpClientMocker,
-    monkeypatch: pytest.MonkeyPatch,
+    supervisor: FakeSupervisor,
 ) -> None:
     """Two cameras and an unreadable camera list means no stream is suggested.
 
@@ -548,16 +539,8 @@ async def test_options_flow_offers_no_stream_it_cannot_name(
     second["Id"] = 1788515097680000
     second["DeviceName"] = "Second Camera"
     mock_client.get_devices.return_value = [dict(c.DEVICE), second]
-    monkeypatch.setenv("SUPERVISOR_TOKEN", "supervisor-token")
-    aioclient_mock.get(
-        "http://supervisor/addons",
-        json={"data": {"addons": [{"slug": "abc_furbo_bridge", "state": "started"}]}},
-    )
-    aioclient_mock.get(
-        "http://supervisor/addons/abc_furbo_bridge/info",
-        json={
-            "data": {"hostname": "abc-furbo-bridge", "options": {"api_token": "tok"}}
-        },
+    supervisor.add(
+        "abc_furbo_bridge", hostname="abc-furbo-bridge", options={"api_token": "tok"}
     )
     aioclient_mock.get("http://abc-furbo-bridge:8791/api/cameras", exc=TimeoutError())
     await setup_integration(hass, mock_config_entry)
@@ -783,7 +766,6 @@ async def test_options_flow_offers_the_stream_of_a_bridge_set_up_by_hand(
     mock_bridge: AsyncMock,
     mock_config_entry: MockConfigEntry,
     aioclient_mock: AiohttpClientMocker,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Issue #10: Home Assistant Container, so nothing to discover.
 
@@ -791,7 +773,6 @@ async def test_options_flow_offers_the_stream_of_a_bridge_set_up_by_hand(
     password derived from that token, and the flow can work it out where the
     user should not have to.
     """
-    monkeypatch.delenv("SUPERVISOR_TOKEN", raising=False)
     aioclient_mock.get(
         "http://192.168.1.20:8791/api/cameras",
         json={"cameras": [{"device_id": c.DEVICE_ID, "stream": "furbo"}]},
@@ -814,10 +795,8 @@ async def test_options_flow_keeps_a_saved_stream_over_a_manual_bridge(
     mock_bridge: AsyncMock,
     mock_config_entry: MockConfigEntry,
     aioclient_mock: AiohttpClientMocker,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """What the user saved is never replaced, and the bridge is not even asked."""
-    monkeypatch.delenv("SUPERVISOR_TOKEN", raising=False)
     await setup_integration(
         hass,
         mock_config_entry,
@@ -838,19 +817,11 @@ async def test_options_flow_prefers_the_discovered_add_on(
     mock_bridge: AsyncMock,
     mock_config_entry: MockConfigEntry,
     aioclient_mock: AiohttpClientMocker,
-    monkeypatch: pytest.MonkeyPatch,
+    supervisor: FakeSupervisor,
 ) -> None:
     """On a Supervisor install the add-on's own answer stands, as before."""
-    monkeypatch.setenv("SUPERVISOR_TOKEN", "supervisor-token")
-    aioclient_mock.get(
-        "http://supervisor/addons",
-        json={"data": {"addons": [{"slug": "abc_furbo_bridge", "state": "started"}]}},
-    )
-    aioclient_mock.get(
-        "http://supervisor/addons/abc_furbo_bridge/info",
-        json={
-            "data": {"hostname": "abc-furbo-bridge", "options": {"api_token": "tok"}}
-        },
+    supervisor.add(
+        "abc_furbo_bridge", hostname="abc-furbo-bridge", options={"api_token": "tok"}
     )
     aioclient_mock.get(
         "http://abc-furbo-bridge:8791/api/cameras",

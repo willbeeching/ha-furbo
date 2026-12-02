@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from collections.abc import Generator
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
+from aiohasupervisor.models import AddonState
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
 from homeassistant.core import HomeAssistant
 import pytest
@@ -128,3 +130,49 @@ async def setup_integration(
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     return entry
+
+
+class FakeSupervisor:
+    """Stands in for Home Assistant's Supervisor client in discovery tests.
+
+    Answers only what discovery reads: an add-on's slug and state from the
+    list, and its hostname and options from its details.
+    """
+
+    def __init__(self) -> None:
+        """Start with nothing installed and nothing failing."""
+        self.installed: list[SimpleNamespace] = []
+        self.details: dict[str, SimpleNamespace] = {}
+        self.list_error: Exception | None = None
+        self.info_error: Exception | None = None
+        self.addons = self
+
+    def add(self, slug: str, state: str = "started", **details: Any) -> None:
+        """Install an add-on, with the details its info call answers."""
+        self.installed.append(SimpleNamespace(slug=slug, state=AddonState(state)))
+        self.details[slug] = SimpleNamespace(
+            hostname=details.get("hostname", ""), options=details.get("options", {})
+        )
+
+    async def list(self) -> list[SimpleNamespace]:
+        """Answer the add-on list, or fail as the test asked."""
+        if self.list_error is not None:
+            raise self.list_error
+        return list(self.installed)
+
+    async def addon_info(self, slug: str) -> SimpleNamespace:
+        """Answer one add-on's details, or fail as the test asked."""
+        if self.info_error is not None:
+            raise self.info_error
+        return self.details[slug]
+
+
+@pytest.fixture
+def supervisor(hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch) -> FakeSupervisor:
+    """Run as if under the Supervisor, with a client the test fills in."""
+    fake = FakeSupervisor()
+    hass.config.components.add("hassio")
+    monkeypatch.setattr(
+        "homeassistant.components.hassio.get_supervisor_client", lambda _hass: fake
+    )
+    return fake

@@ -1,6 +1,9 @@
 {
   "domain": "furbo",
   "name": "Furbo",
+  "after_dependencies": [
+    "hassio"
+  ],
   "codeowners": [
     "@willbeeching"
   ],
@@ -14,5 +17,5 @@
     "custom_components.furbo"
   ],
   "requirements": [],
-  "version": "1.8.2"
+  "version": "1.8.3"
 }

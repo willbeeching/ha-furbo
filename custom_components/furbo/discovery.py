@@ -16,17 +16,15 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 import hashlib
 import logging
-import os
-from typing import Any
 from urllib.parse import urlsplit
 
 import aiohttp
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.hassio import is_hassio
 
 _LOGGER = logging.getLogger(__name__)
 
-SUPERVISOR_URL = "http://supervisor"
 # The add-on's slug is "<repository>_furbo_bridge" (e.g. "local_furbo_bridge"
 # or "abc12345_furbo_bridge"), so match on the suffix.
 ADDON_SLUG_SUFFIX = "furbo_bridge"
@@ -109,17 +107,6 @@ class DiscoveredBridge:
         return self._rtsp_url(LEGACY_STREAM)
 
 
-async def _get(session: aiohttp.ClientSession, path: str, token: str) -> Any:
-    async with session.get(
-        f"{SUPERVISOR_URL}{path}",
-        headers={"Authorization": f"Bearer {token}"},
-        timeout=_TIMEOUT,
-    ) as resp:
-        if resp.status != 200:
-            return None
-        return await resp.json()
-
-
 async def _stream_names(
     session: aiohttp.ClientSession, base_url: str, token: str | None
 ) -> dict[str, str] | None:
@@ -166,52 +153,53 @@ async def async_discover_bridge(hass: HomeAssistant) -> DiscoveredBridge | None:
 
     Prefers a started add-on; falls back to an installed-but-stopped one so the
     URLs can still be offered.
-    """
-    token = os.environ.get("SUPERVISOR_TOKEN")
-    if not token:
-        return None
-    session = async_get_clientsession(hass)
-    try:
-        listing = await _get(session, "/addons", token)
-        addons = (listing or {}).get("data", {}).get("addons", [])
-        if not isinstance(addons, list):
-            return None
-        candidates = [
-            a
-            for a in addons
-            if isinstance(a, dict)
-            and str(a.get("slug", "")).endswith(ADDON_SLUG_SUFFIX)
-        ]
-        if not candidates:
-            return None
-        chosen = next(
-            (a for a in candidates if a.get("state") == "started"), candidates[0]
-        )
-        slug = str(chosen["slug"])
 
-        info = await _get(session, f"/addons/{slug}/info", token)
-        data = (info or {}).get("data", {}) if isinstance(info, dict) else {}
-        # The add-on is reachable on the Supervisor network by its hostname;
-        # fall back to the slug-derived name if the field is missing.
-        host = data.get("hostname") or slug.replace("_", "-")
-        options = data.get("options")
-        api_token = None
-        if isinstance(options, dict):
-            value = options.get("api_token")
-            api_token = value if isinstance(value, str) and value else None
-        streams = await _stream_names(
-            session, f"http://{host}:{BRIDGE_PORT}", api_token
-        )
-        return DiscoveredBridge(
-            slug=slug,
-            host=str(host),
-            token=api_token,
-            streams=streams or {},
-            camera_list_unavailable=streams is None,
-        )
-    except (aiohttp.ClientError, TimeoutError, ValueError, KeyError) as err:
+    Asks through Home Assistant's own Supervisor client. Calling the Supervisor
+    directly with SUPERVISOR_TOKEN raised a repair in Home Assistant, and that
+    route stops working in 2027.6.
+    """
+    if not is_hassio(hass):
+        return None
+    # Imported here so an install without the Supervisor never loads it.
+    from aiohasupervisor import SupervisorError  # noqa: PLC0415
+    from aiohasupervisor.models import AddonState  # noqa: PLC0415
+    from homeassistant.components.hassio import get_supervisor_client  # noqa: PLC0415
+
+    client = get_supervisor_client(hass)
+    try:
+        addons = await client.addons.list()
+    except SupervisorError as err:
         _LOGGER.debug("Furbo Bridge add-on discovery failed: %s", err)
         return None
+    candidates = [a for a in addons if a.slug.endswith(ADDON_SLUG_SUFFIX)]
+    if not candidates:
+        return None
+    chosen = next(
+        (a for a in candidates if a.state == AddonState.STARTED), candidates[0]
+    )
+    slug = chosen.slug
+    # The add-on is reachable on the Supervisor network by its hostname. If
+    # its details cannot be read, the slug-derived name still finds it; only
+    # the token is lost, and the user can type that.
+    host = slug.replace("_", "-")
+    api_token: str | None = None
+    try:
+        info = await client.addons.addon_info(slug)
+    except SupervisorError as err:
+        _LOGGER.debug("Furbo Bridge add-on details unavailable: %s", err)
+    else:
+        host = info.hostname or host
+        value = (info.options or {}).get("api_token")
+        api_token = value if isinstance(value, str) and value else None
+    session = async_get_clientsession(hass)
+    streams = await _stream_names(session, f"http://{host}:{BRIDGE_PORT}", api_token)
+    return DiscoveredBridge(
+        slug=slug,
+        host=host,
+        token=api_token,
+        streams=streams or {},
+        camera_list_unavailable=streams is None,
+    )
 
 
 async def async_manual_bridge(

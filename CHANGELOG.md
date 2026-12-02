@@ -6,6 +6,16 @@ here. The Furbo Bridge add-on has its own at
 [`furbo-bridge/CHANGELOG.md`](furbo-bridge/CHANGELOG.md) and its own version
 numbers: the two are released independently and their numbers do not line up.
 
+## 1.8.3
+
+- **Finding the Furbo Bridge add-on no longer raises a repair.** The
+  integration asked the Supervisor for the add-on's address and token by
+  calling it directly with `SUPERVISOR_TOKEN`. Home Assistant now flags that
+  with a repair, and the route stops working in 2027.6. It goes through Home
+  Assistant's own Supervisor client instead, and waits for the Supervisor
+  integration to load first. Nothing changes in what is found or offered, and
+  Container and Core installs still skip the lookup.
+
 ## 1.8.2
 
 - **A bridge you run yourself now gets its stream URL filled in.** On Home

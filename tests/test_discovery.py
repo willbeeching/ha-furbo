@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
-from typing import Any
 
+from aiohasupervisor import SupervisorConnectionError, SupervisorNotFoundError
+from aiohasupervisor.models import InstalledAddon, InstalledAddonComplete
 from homeassistant.core import HomeAssistant
 import pytest
 from pytest_homeassistant_custom_component.test_util.aiohttp import (
@@ -18,44 +20,53 @@ from custom_components.furbo.discovery import (
     rtsp_password,
 )
 
-ADDONS_URL = "http://supervisor/addons"
-INFO_URL = "http://supervisor/addons/abc123_furbo_bridge/info"
+from .conftest import FakeSupervisor
+
 CAMERAS_URL = "http://abc123-furbo-bridge:8791/api/cameras"
 
 
-def _addons(*addons: dict[str, Any]) -> dict[str, Any]:
-    return {"data": {"addons": list(addons)}}
+def test_discovery_reads_fields_the_supervisor_client_has() -> None:
+    """The fields discovery reads exist on the installed client's models.
+
+    The other tests use a stand-in client, so this is what catches a field
+    being renamed between aiohasupervisor releases; it runs on both lanes.
+    """
+    listed = {f.name for f in dataclasses.fields(InstalledAddon)}
+    detailed = {f.name for f in dataclasses.fields(InstalledAddonComplete)}
+    assert {"slug", "state"} <= listed
+    assert {"hostname", "options"} <= detailed
 
 
-def _info(**data: Any) -> dict[str, Any]:
-    return {"data": data}
-
-
-async def test_no_supervisor_token_returns_none(
+async def test_without_the_supervisor_discovery_does_nothing(
     hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Off Supervisor there is no token, so discovery does nothing."""
-    monkeypatch.delenv("SUPERVISOR_TOKEN", raising=False)
+    """On Container or Core there is no Supervisor, so nothing is asked.
+
+    A SUPERVISOR_TOKEN in the environment no longer counts: the hassio
+    integration being loaded does.
+    """
+    monkeypatch.setenv("SUPERVISOR_TOKEN", "t")
+
+    def no_client(_hass: HomeAssistant) -> None:
+        raise AssertionError("asked for a Supervisor client off the Supervisor")
+
+    monkeypatch.setattr(
+        "homeassistant.components.hassio.get_supervisor_client", no_client
+    )
     assert await async_discover_bridge(hass) is None
 
 
 async def test_discovers_started_addon_with_token(
     hass: HomeAssistant,
     aioclient_mock: AiohttpClientMocker,
-    monkeypatch: pytest.MonkeyPatch,
+    supervisor: FakeSupervisor,
 ) -> None:
     """A started add-on yields its host, URLs and configured token."""
-    monkeypatch.setenv("SUPERVISOR_TOKEN", "supervisor-token")
-    aioclient_mock.get(
-        ADDONS_URL,
-        json=_addons(
-            {"slug": "other_addon", "state": "started"},
-            {"slug": "abc123_furbo_bridge", "state": "started"},
-        ),
-    )
-    aioclient_mock.get(
-        INFO_URL,
-        json=_info(hostname="abc123-furbo-bridge", options={"api_token": "s3cret"}),
+    supervisor.add("other_addon")
+    supervisor.add(
+        "abc123_furbo_bridge",
+        hostname="abc123-furbo-bridge",
+        options={"api_token": "s3cret"},
     )
     aioclient_mock.get(CAMERAS_URL, json={"primary": "1", "cameras": []})
 
@@ -70,23 +81,17 @@ async def test_discovers_started_addon_with_token(
     expected = f"rtsp://furbo:{rtsp_password('s3cret')}@abc123-furbo-bridge:8554/furbo"
     assert found.stream_url == expected
     assert "s3cret" not in found.stream_url
+    # Only the bridge itself was called over HTTP: the Supervisor went through
+    # Home Assistant's client.
+    assert [str(call[1]) for call in aioclient_mock.mock_calls] == [CAMERAS_URL]
 
 
 async def test_prefers_started_over_stopped(
-    hass: HomeAssistant,
-    aioclient_mock: AiohttpClientMocker,
-    monkeypatch: pytest.MonkeyPatch,
+    hass: HomeAssistant, supervisor: FakeSupervisor
 ) -> None:
     """A started add-on is chosen ahead of a stopped one; missing token is None."""
-    monkeypatch.setenv("SUPERVISOR_TOKEN", "t")
-    aioclient_mock.get(
-        ADDONS_URL,
-        json=_addons(
-            {"slug": "zzz_furbo_bridge", "state": "stopped"},
-            {"slug": "abc123_furbo_bridge", "state": "started"},
-        ),
-    )
-    aioclient_mock.get(INFO_URL, json=_info(hostname="h", options={}))
+    supervisor.add("zzz_furbo_bridge", "stopped", hostname="z")
+    supervisor.add("abc123_furbo_bridge", hostname="h", options={})
 
     found = await async_discover_bridge(hass)
     assert found is not None
@@ -94,6 +99,16 @@ async def test_prefers_started_over_stopped(
     assert found.token is None
     # With no token the stream URL carries no credentials.
     assert found.stream_url == "rtsp://h:8554/furbo"
+
+
+async def test_a_stopped_addon_is_still_offered(
+    hass: HomeAssistant, supervisor: FakeSupervisor
+) -> None:
+    """With nothing started, an installed add-on still fills in the URLs."""
+    supervisor.add("abc123_furbo_bridge", "stopped", hostname="h")
+    found = await async_discover_bridge(hass)
+    assert found is not None
+    assert found.slug == "abc123_furbo_bridge"
 
 
 def test_rtsp_password_is_derived_not_the_token() -> None:
@@ -107,29 +122,19 @@ def test_rtsp_password_is_derived_not_the_token() -> None:
 
 
 async def test_no_matching_addon_returns_none(
-    hass: HomeAssistant,
-    aioclient_mock: AiohttpClientMocker,
-    monkeypatch: pytest.MonkeyPatch,
+    hass: HomeAssistant, supervisor: FakeSupervisor
 ) -> None:
     """No Furbo Bridge add-on installed means no discovery."""
-    monkeypatch.setenv("SUPERVISOR_TOKEN", "t")
-    aioclient_mock.get(
-        ADDONS_URL, json=_addons({"slug": "mosquitto", "state": "started"})
-    )
+    supervisor.add("mosquitto")
     assert await async_discover_bridge(hass) is None
 
 
 async def test_falls_back_to_slug_host_when_info_missing(
-    hass: HomeAssistant,
-    aioclient_mock: AiohttpClientMocker,
-    monkeypatch: pytest.MonkeyPatch,
+    hass: HomeAssistant, supervisor: FakeSupervisor
 ) -> None:
-    """When the info call fails, the host is derived from the slug."""
-    monkeypatch.setenv("SUPERVISOR_TOKEN", "t")
-    aioclient_mock.get(
-        ADDONS_URL, json=_addons({"slug": "abc123_furbo_bridge", "state": "started"})
-    )
-    aioclient_mock.get(INFO_URL, status=500)
+    """When the details cannot be read, the host is derived from the slug."""
+    supervisor.add("abc123_furbo_bridge")
+    supervisor.info_error = SupervisorNotFoundError("gone")
 
     found = await async_discover_bridge(hass)
     assert found is not None
@@ -138,40 +143,23 @@ async def test_falls_back_to_slug_host_when_info_missing(
 
 
 async def test_supervisor_error_returns_none(
-    hass: HomeAssistant,
-    aioclient_mock: AiohttpClientMocker,
-    monkeypatch: pytest.MonkeyPatch,
+    hass: HomeAssistant, supervisor: FakeSupervisor
 ) -> None:
     """A Supervisor error is swallowed and discovery returns None."""
-    monkeypatch.setenv("SUPERVISOR_TOKEN", "t")
-    aioclient_mock.get(ADDONS_URL, status=502)
-    assert await async_discover_bridge(hass) is None
-
-
-async def test_invalid_json_returns_none(
-    hass: HomeAssistant,
-    aioclient_mock: AiohttpClientMocker,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """A non-JSON Supervisor response is handled without raising."""
-    monkeypatch.setenv("SUPERVISOR_TOKEN", "t")
-    aioclient_mock.get(ADDONS_URL, text="<<not json>>")
+    supervisor.list_error = SupervisorConnectionError("unreachable")
     assert await async_discover_bridge(hass) is None
 
 
 async def test_each_camera_gets_its_own_stream(
     hass: HomeAssistant,
     aioclient_mock: AiohttpClientMocker,
-    monkeypatch: pytest.MonkeyPatch,
+    supervisor: FakeSupervisor,
 ) -> None:
     """With several cameras the add-on names a stream for each."""
-    monkeypatch.setenv("SUPERVISOR_TOKEN", "t")
-    aioclient_mock.get(
-        ADDONS_URL, json=_addons({"slug": "abc123_furbo_bridge", "state": "started"})
-    )
-    aioclient_mock.get(
-        INFO_URL,
-        json=_info(hostname="abc123-furbo-bridge", options={"api_token": "s3cret"}),
+    supervisor.add(
+        "abc123_furbo_bridge",
+        hostname="abc123-furbo-bridge",
+        options={"api_token": "s3cret"},
     )
     aioclient_mock.get(
         CAMERAS_URL,
@@ -198,7 +186,7 @@ async def test_each_camera_gets_its_own_stream(
 async def test_older_addon_without_a_camera_list(
     hass: HomeAssistant,
     aioclient_mock: AiohttpClientMocker,
-    monkeypatch: pytest.MonkeyPatch,
+    supervisor: FakeSupervisor,
 ) -> None:
     """An add-on that predates multiple cameras has no such endpoint.
 
@@ -206,12 +194,10 @@ async def test_older_addon_without_a_camera_list(
     updating the integration ahead of the add-on keeps that setup working. It
     is not the right one for any camera of an account that has several.
     """
-    monkeypatch.setenv("SUPERVISOR_TOKEN", "t")
-    aioclient_mock.get(
-        ADDONS_URL, json=_addons({"slug": "abc123_furbo_bridge", "state": "started"})
-    )
-    aioclient_mock.get(
-        INFO_URL, json=_info(hostname="abc123-furbo-bridge", options={"api_token": "s"})
+    supervisor.add(
+        "abc123_furbo_bridge",
+        hostname="abc123-furbo-bridge",
+        options={"api_token": "s"},
     )
     aioclient_mock.get(CAMERAS_URL, status=404)
 
@@ -233,19 +219,17 @@ async def test_older_addon_without_a_camera_list(
 async def test_unreachable_camera_list_falls_back(
     hass: HomeAssistant,
     aioclient_mock: AiohttpClientMocker,
-    monkeypatch: pytest.MonkeyPatch,
+    supervisor: FakeSupervisor,
 ) -> None:
     """A bridge that cannot be reached still yields usable URLs.
 
     Discovery only fills in suggestions, so a stopped or slow add-on must not
     stop the options flow from offering something sensible.
     """
-    monkeypatch.setenv("SUPERVISOR_TOKEN", "t")
-    aioclient_mock.get(
-        ADDONS_URL, json=_addons({"slug": "abc123_furbo_bridge", "state": "started"})
-    )
-    aioclient_mock.get(
-        INFO_URL, json=_info(hostname="abc123-furbo-bridge", options={"api_token": "s"})
+    supervisor.add(
+        "abc123_furbo_bridge",
+        hostname="abc123-furbo-bridge",
+        options={"api_token": "s"},
     )
     aioclient_mock.get(CAMERAS_URL, exc=TimeoutError())
 
@@ -263,15 +247,13 @@ async def test_unreachable_camera_list_falls_back(
 async def test_a_malformed_camera_list_is_ignored(
     hass: HomeAssistant,
     aioclient_mock: AiohttpClientMocker,
-    monkeypatch: pytest.MonkeyPatch,
+    supervisor: FakeSupervisor,
 ) -> None:
     """Entries without a device id or stream name are dropped, not guessed at."""
-    monkeypatch.setenv("SUPERVISOR_TOKEN", "t")
-    aioclient_mock.get(
-        ADDONS_URL, json=_addons({"slug": "abc123_furbo_bridge", "state": "started"})
-    )
-    aioclient_mock.get(
-        INFO_URL, json=_info(hostname="abc123-furbo-bridge", options={"api_token": "s"})
+    supervisor.add(
+        "abc123_furbo_bridge",
+        hostname="abc123-furbo-bridge",
+        options={"api_token": "s"},
     )
     aioclient_mock.get(
         CAMERAS_URL,
@@ -292,15 +274,13 @@ async def test_a_malformed_camera_list_is_ignored(
 async def test_camera_list_that_is_not_a_document(
     hass: HomeAssistant,
     aioclient_mock: AiohttpClientMocker,
-    monkeypatch: pytest.MonkeyPatch,
+    supervisor: FakeSupervisor,
 ) -> None:
     """A body that is not a camera list yields no streams rather than raising."""
-    monkeypatch.setenv("SUPERVISOR_TOKEN", "t")
-    aioclient_mock.get(
-        ADDONS_URL, json=_addons({"slug": "abc123_furbo_bridge", "state": "started"})
-    )
-    aioclient_mock.get(
-        INFO_URL, json=_info(hostname="abc123-furbo-bridge", options={"api_token": "s"})
+    supervisor.add(
+        "abc123_furbo_bridge",
+        hostname="abc123-furbo-bridge",
+        options={"api_token": "s"},
     )
     aioclient_mock.get(CAMERAS_URL, json=["not", "a", "document"])
 
@@ -312,15 +292,13 @@ async def test_camera_list_that_is_not_a_document(
 async def test_a_failing_camera_list_is_worth_asking_again(
     hass: HomeAssistant,
     aioclient_mock: AiohttpClientMocker,
-    monkeypatch: pytest.MonkeyPatch,
+    supervisor: FakeSupervisor,
 ) -> None:
     """A server error from the add-on is not the same as it being too old."""
-    monkeypatch.setenv("SUPERVISOR_TOKEN", "t")
-    aioclient_mock.get(
-        ADDONS_URL, json=_addons({"slug": "abc123_furbo_bridge", "state": "started"})
-    )
-    aioclient_mock.get(
-        INFO_URL, json=_info(hostname="abc123-furbo-bridge", options={"api_token": "s"})
+    supervisor.add(
+        "abc123_furbo_bridge",
+        hostname="abc123-furbo-bridge",
+        options={"api_token": "s"},
     )
     aioclient_mock.get(CAMERAS_URL, status=503)
 
