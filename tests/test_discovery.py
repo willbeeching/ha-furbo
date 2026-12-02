@@ -360,3 +360,84 @@ async def test_an_ipv6_bridge_keeps_its_brackets(
     url = bridge.stream_url_for("cam-1")
     assert url is not None
     assert url.endswith("@[fd00::20]:8554/furbo_cam-1")
+
+
+ADDONS_URL = "http://supervisor/addons"
+INFO_URL = "http://supervisor/addons/abc123_furbo_bridge/info"
+# The client refuses a response without this before decoding it, which would
+# make a malformed body fail the way any refused request does.
+JSON = {"Content-Type": "application/json"}
+
+
+def _listed(**entry: object) -> dict[str, object]:
+    """Build an add-on list entry as the Supervisor sends it, with every field."""
+    return {
+        "advanced": False,
+        "available": True,
+        "build": False,
+        "description": "Furbo P2P bridge",
+        "detached": False,
+        "homeassistant": None,
+        "icon": False,
+        "logo": False,
+        "name": "Furbo Bridge",
+        "repository": "abc123",
+        "slug": "abc123_furbo_bridge",
+        "stage": "stable",
+        "state": "started",
+        "update_available": False,
+        "url": None,
+        "version": "1.3.14",
+        "version_latest": "1.3.14",
+        **entry,
+    }
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        pytest.param("<<not json>>", id="malformed JSON"),
+        pytest.param(
+            '{"result": "ok", "data": {"addons": [{"slug": "abc123_furbo_bridge"}]}}',
+            id="entry missing fields",
+        ),
+    ],
+)
+async def test_an_add_on_list_the_client_cannot_read_finds_nothing(
+    hass: HomeAssistant, real_supervisor: AiohttpClientMocker, body: str
+) -> None:
+    """The real client raises these as decoding errors, not SupervisorError.
+
+    They escaped discovery, which runs on every setup, and Furbo failed to
+    load because of a suggestion it did not need.
+    """
+    real_supervisor.get(ADDONS_URL, text=body, headers=JSON)
+    assert await async_discover_bridge(hass) is None
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        pytest.param("{", id="malformed JSON"),
+        pytest.param(
+            '{"result": "ok", "data": {"hostname": "h", "options": {}}}',
+            id="details missing fields",
+        ),
+    ],
+)
+async def test_add_on_details_the_client_cannot_read_fall_back(
+    hass: HomeAssistant, real_supervisor: AiohttpClientMocker, body: str
+) -> None:
+    """Unreadable details still leave the add-on found by its slug."""
+    real_supervisor.get(
+        ADDONS_URL,
+        json={"result": "ok", "data": {"addons": [_listed()]}},
+        headers=JSON,
+    )
+    real_supervisor.get(INFO_URL, text=body, headers=JSON)
+    real_supervisor.get(CAMERAS_URL, status=404)
+
+    found = await async_discover_bridge(hass)
+    assert found is not None
+    assert found.host == "abc123-furbo-bridge"
+    assert found.token is None

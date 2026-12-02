@@ -165,10 +165,16 @@ async def async_discover_bridge(hass: HomeAssistant) -> DiscoveredBridge | None:
     from aiohasupervisor.models import AddonState  # noqa: PLC0415
     from homeassistant.components.hassio import get_supervisor_client  # noqa: PLC0415
 
+    # The client reports a failed request as SupervisorError, but a response it
+    # cannot decode escapes as something else: ValueError for malformed JSON or
+    # a malformed entry, LookupError for a missing field. Discovery only fills
+    # in suggestions and runs on every setup, so none of them may stop Furbo
+    # from loading.
+    unanswered = (SupervisorError, ValueError, LookupError)
     client = get_supervisor_client(hass)
     try:
         addons = await client.addons.list()
-    except SupervisorError as err:
+    except unanswered as err:
         _LOGGER.debug("Furbo Bridge add-on discovery failed: %s", err)
         return None
     candidates = [a for a in addons if a.slug.endswith(ADDON_SLUG_SUFFIX)]
@@ -185,7 +191,7 @@ async def async_discover_bridge(hass: HomeAssistant) -> DiscoveredBridge | None:
     api_token: str | None = None
     try:
         info = await client.addons.addon_info(slug)
-    except SupervisorError as err:
+    except unanswered as err:
         _LOGGER.debug("Furbo Bridge add-on details unavailable: %s", err)
     else:
         host = info.hostname or host

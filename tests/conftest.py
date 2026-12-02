@@ -7,11 +7,14 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
+from aiohasupervisor import SupervisorClient
 from aiohasupervisor.models import AddonState
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
 from custom_components.furbo.bridge import BridgeState
 from custom_components.furbo.const import (
@@ -176,3 +179,25 @@ def supervisor(hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch) -> FakeSupe
         "homeassistant.components.hassio.get_supervisor_client", lambda _hass: fake
     )
     return fake
+
+
+@pytest.fixture
+def real_supervisor(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    monkeypatch: pytest.MonkeyPatch,
+) -> AiohttpClientMocker:
+    """Run as if under the Supervisor, with the real client on mocked HTTP.
+
+    For what the stand-in cannot show: how the client itself fails on a
+    response it cannot decode. The test answers the Supervisor's URLs on the
+    returned mocker.
+    """
+    client = SupervisorClient(
+        "http://supervisor", "token", session=async_get_clientsession(hass)
+    )
+    hass.config.components.add("hassio")
+    monkeypatch.setattr(
+        "homeassistant.components.hassio.get_supervisor_client", lambda _hass: client
+    )
+    return aioclient_mock

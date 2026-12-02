@@ -16,6 +16,7 @@ from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
     async_fire_time_changed,
 )
+from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
 from custom_components.furbo.api import FurboAuthError, FurboConnectionError
 from custom_components.furbo.bridge import FurboBridgeUnavailable
@@ -486,3 +487,24 @@ async def test_signing_in_again_restores_the_full_wait(
     mock_client.get_devices.side_effect = FurboAuthError("expired again")
     with pytest.raises(UpdateFailed):
         await coordinator._async_update_data()
+
+
+async def test_an_unreadable_supervisor_answer_does_not_stop_setup(
+    hass: HomeAssistant,
+    mock_client: AsyncMock,
+    mock_config_entry: MockConfigEntry,
+    real_supervisor: AiohttpClientMocker,
+) -> None:
+    """Furbo loads even when the Supervisor's add-on list cannot be decoded.
+
+    Discovery runs before the first poll on every setup. A malformed list
+    escaped it as a decoding error, not a SupervisorError, and the whole
+    entry failed to set up for want of an optional suggestion.
+    """
+    real_supervisor.get(
+        "http://supervisor/addons",
+        text="<<not json>>",
+        headers={"Content-Type": "application/json"},
+    )
+    await setup_integration(hass, mock_config_entry)
+    assert mock_config_entry.state is ConfigEntryState.LOADED
