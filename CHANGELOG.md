@@ -6,6 +6,15 @@ here. The Furbo Bridge add-on has its own at
 [`furbo-bridge/CHANGELOG.md`](furbo-bridge/CHANGELOG.md) and its own version
 numbers: the two are released independently and their numbers do not line up.
 
+## 1.8.4
+
+- **No more deprecation warning about the camera's device link.** Home
+  Assistant 2026.11 made device information a dataclass, and the integration
+  linked each camera to the account hub by setting a key on it the dict way,
+  which Home Assistant now logs as deprecated and stops accepting in 2027.12.
+  The link is now passed when the device information is created, which works
+  the same on older and newer versions. Nothing changes in how devices appear.
+
 ## 1.8.3
 
 - **Finding the Furbo Bridge add-on no longer raises a repair.** The

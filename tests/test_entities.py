@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from typing import Any
 from unittest.mock import AsyncMock, patch
 
 from homeassistant.core import HomeAssistant
@@ -12,6 +13,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.furbo import entity as entity_module
 from custom_components.furbo.api import FurboError
+from custom_components.furbo.const import DOMAIN
 
 from . import const as c
 from .conftest import setup_integration
@@ -141,9 +143,34 @@ async def test_link_to_hub_uses_via_device_id_when_supported(
 
     with patch.object(entity_module, "_SUPPORTS_VIA_DEVICE_ID", True):
         ent = entity_module.FurboDeviceEntity(coordinator, "AA11BB22CC33")
-    info = dict(ent.device_info)
+    info = _set_fields(ent.device_info)
     assert info.get("via_device_id") == "HUBID"
     assert "via_device" not in info
+
+
+async def test_link_to_hub_falls_back_to_the_account_identifier(
+    hass: HomeAssistant, mock_client: AsyncMock, mock_config_entry: MockConfigEntry
+) -> None:
+    """Before via_device_id, the camera names its hub by the hub's identifier."""
+    await setup_integration(hass, mock_config_entry)
+    coordinator = mock_config_entry.runtime_data.coordinator
+
+    with patch.object(entity_module, "_SUPPORTS_VIA_DEVICE_ID", False):
+        ent = entity_module.FurboDeviceEntity(coordinator, "AA11BB22CC33")
+    info = _set_fields(ent.device_info)
+    assert info.get("via_device") == (DOMAIN, f"account_{mock_config_entry.unique_id}")
+    assert "via_device_id" not in info
+
+
+def _set_fields(device_info: Any) -> dict[str, Any]:
+    """Return a device info's set fields, whichever form it takes.
+
+    Home Assistant 2026.11 made DeviceInfo a dataclass with as_dict(), and
+    deprecated reading it as a mapping; before that it was a TypedDict.
+    """
+    if hasattr(device_info, "as_dict"):
+        return dict(device_info.as_dict())
+    return dict(device_info)
 
 
 async def test_activity_counts_default_to_zero(
