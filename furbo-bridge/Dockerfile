@@ -12,7 +12,7 @@
 # image containing the SDK is distributed here either. If you go on to publish a
 # pre-built image yourself, that is redistribution and you must confirm your own
 # entitlement to do so first (see furbo-bridge/DOCS.md).
-FROM python:3.12-slim@sha256:191083cdf6c7bda8c76158983163ead5d5cf7b77cf3033e805bb0f5296f51b4b
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 
 # TUTK P2P library, pinned to an immutable docker-wyze-bridge commit with a
 # per-architecture checksum. Update the commit and both hashes together.
