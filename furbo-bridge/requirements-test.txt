@@ -2,7 +2,7 @@
 # The add-on image installs aiohttp and cryptography (see Dockerfile); these
 # pin the versions the tests run against.
 aiohttp==3.14.5
-cryptography==50.0.2
+cryptography==51.0.0
 pytest==9.2.0
 pytest-cov==7.1.0
 # Test-only: the generated go2rtc config is parsed rather than string-matched,

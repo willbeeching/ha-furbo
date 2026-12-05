@@ -3,6 +3,12 @@
 Home Assistant shows this file when an update is available, so every version
 that ships to users gets an entry here.
 
+## 1.3.16
+
+- **Newer base image and cryptography 51.0.0.** Built on the python:3.12-slim
+  from 28 November, with the cryptography library moved from 50.0.2 to 51.0.0.
+  No behaviour change.
+
 ## 1.3.15
 
 - **Security update: OpenSSL.** The image now takes Debian's OpenSSL 3.5.10,

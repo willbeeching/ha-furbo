@@ -12,7 +12,7 @@
 # image containing the SDK is distributed here either. If you go on to publish a
 # pre-built image yourself, that is redistribution and you must confirm your own
 # entitlement to do so first (see furbo-bridge/DOCS.md).
-FROM python:3.12-slim@sha256:191083cdf6c7bda8c76158983163ead5d5cf7b77cf3033e805bb0f5296f51b4b
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 
 # TUTK P2P library, pinned to an immutable docker-wyze-bridge commit with a
 # per-architecture checksum. Update the commit and both hashes together.
@@ -37,9 +37,10 @@ ARG GO2RTC_SHA256_ARM64="d13d4d692833d9606ac0d0e25675bba58e804f3f401e4f70761c867
 # nothing. Until then the pinned digest is older than Debian's archive and the
 # gap has to be closed somewhere.
 #
-# Current entries, from the CI scans on 2026-11-26 and 2026-12-05 against the
-# base pinned above (built 2026-11-24, which already carries every earlier
-# entry):
+# Current entries, from the CI scans on 2026-11-26 and 2026-12-05. The base
+# pinned above was rebuilt on 2026-11-28; its scan on 2026-12-05 still named
+# the OpenSSL entries. Whether it now carries the zstd fix is unchecked, so
+# libzstd1 stays until a scan without it passes.
 #   libzstd1                 CVE-2026-124851
 #   libssl3t64               CVE-2026-107494, CVE-2026-124709
 #   openssl                  CVE-2026-107494, CVE-2026-124709
