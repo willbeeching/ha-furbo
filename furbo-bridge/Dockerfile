@@ -37,10 +37,14 @@ ARG GO2RTC_SHA256_ARM64="d13d4d692833d9606ac0d0e25675bba58e804f3f401e4f70761c867
 # nothing. Until then the pinned digest is older than Debian's archive and the
 # gap has to be closed somewhere.
 #
-# Current entries, from the CI scan on 2026-11-26 against the base pinned
-# above (built 2026-11-24, which already carries every earlier entry):
-#   libzstd1      CVE-2026-124851
-ARG SECURITY_UPGRADES="libzstd1"
+# Current entries, from the CI scans on 2026-11-26 and 2026-12-05 against the
+# base pinned above (built 2026-11-24, which already carries every earlier
+# entry):
+#   libzstd1                 CVE-2026-124851
+#   libssl3t64               CVE-2026-107494, CVE-2026-124709
+#   openssl                  CVE-2026-107494, CVE-2026-124709
+#   openssl-provider-legacy  CVE-2026-107494, CVE-2026-124709
+ARG SECURITY_UPGRADES="libzstd1 libssl3t64 openssl openssl-provider-legacy"
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends --only-upgrade $SECURITY_UPGRADES \
