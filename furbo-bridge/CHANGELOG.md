@@ -3,6 +3,13 @@
 Home Assistant shows this file when an update is available, so every version
 that ships to users gets an entry here.
 
+## 1.3.15
+
+- **Security update: OpenSSL.** The image now takes Debian's OpenSSL 3.5.10,
+  which fixes two denial-of-service bugs in QUIC handling (CVE-2026-107494,
+  CVE-2026-124709). The base image does not carry the fix yet, so the build
+  upgrades those packages itself. No behaviour change.
+
 ## 1.3.14
 
 - **Documentation only: the multi-camera notes now agree.** The add-on's docs
