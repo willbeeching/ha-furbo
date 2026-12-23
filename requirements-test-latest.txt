@@ -6,3 +6,9 @@ pytest-homeassistant-custom-component==0.13.363
 # Assistant; the test image does not ship it. Pinned to the camera manifest of
 # the lane's Home Assistant.
 PyTurboJPEG==1.8.3
+
+# Not pinned by PHACC, so it floated to whatever was newest, and habluetooth
+# 10 dropped the recover_adapter the test plugins patch: every test errored in
+# setup. Pinned to Home Assistant 2026.9.0's own package constraint, and moved
+# only when the lane's Home Assistant does.
+habluetooth==6.26.11

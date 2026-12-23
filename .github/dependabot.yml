@@ -16,6 +16,9 @@ updates:
       # Both lanes pin PyTurboJPEG to their Home Assistant's camera manifest,
       # so it moves only when that Home Assistant does.
       - dependency-name: PyTurboJPEG
+      # The latest lane pins habluetooth to its Home Assistant's own
+      # constraint, for the same reason.
+      - dependency-name: habluetooth
   - package-ecosystem: docker
     directory: "/furbo-bridge"
     schedule:
