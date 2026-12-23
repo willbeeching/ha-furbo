@@ -3,6 +3,12 @@
 Home Assistant shows this file when an update is available, so every version
 that ships to users gets an entry here.
 
+## 1.3.19
+
+- **cryptography 51.0.1.** A patch release of the library the add-on uses for
+  its encrypted connections, up from 51.0.0, with the locked list the image
+  installs from regenerated to match. No behaviour change.
+
 ## 1.3.18
 
 - **A pan stop is sent even when reading the camera's reply fails.** In
