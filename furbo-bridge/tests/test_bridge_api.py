@@ -773,3 +773,48 @@ def test_the_plain_stream_endpoint_asks_for_no_audio() -> None:
 
     _run(scenario)
     assert seen["audio"] is False
+
+
+def test_a_refused_pan_stop_is_not_answered_200(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Review of 1.3.17: the camera refused the stop and the API said ok.
+
+    A real worker behind the real app, with a camera that accepts the move
+    and refuses the stop. A camera that may still be turning is a 503.
+    """
+
+    class Camera:
+        proto = "v3"
+        mode = "LAN"
+
+        def alive(self) -> bool:
+            return True
+
+        def send(self, _opcode: int, payload: bytes = b"") -> int:
+            return -20015 if payload[1] == 0 else 0
+
+        def drain(self, _timeout: float) -> None:
+            pass
+
+    args = argparse.Namespace(
+        device=None, lib=None, region="us", tutk_log=False, tcp_relay=False, timeout=10
+    )
+    worker = fb.P2PWorker(args, "1")
+    worker.device = {"id": "UID", "device_id": "1", "name": "cam", "product": "FB0030"}
+    camera = Camera()
+    monkeypatch.setattr(worker, "_ensure", lambda: camera)
+    monkeypatch.setattr(fb.time, "sleep", lambda _s: None)
+
+    async def inner() -> None:
+        executor = ThreadPoolExecutor(max_workers=1)
+        app = fb.create_app(fb.CameraRegistry([worker]), TOKEN, {worker.key: executor})
+        client = TestClient(TestServer(app))
+        await client.start_server()
+        try:
+            resp = await client.post("/api/pan", headers=AUTH, json={"direction": "left"})
+            assert resp.status == 503
+            assert "may still be turning" in (await resp.json())["detail"]
+        finally:
+            await client.close()
+            executor.shutdown(wait=False)
+
+    asyncio.run(inner())

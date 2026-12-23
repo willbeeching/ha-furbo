@@ -27,8 +27,10 @@ class FakeP2P:
         self.mode = "LAN"
         self.state: dict[str, Any] = state or {}
         self.sends: list[tuple[int, bytes]] = []
-        # What avSendIOCtrl answers; negative is a refusal.
+        # What avSendIOCtrl answers; negative is a refusal. send_script, when
+        # set, answers the next sends in order before send_result applies.
         self.send_result = 0
+        self.send_script: list[int] = []
         self.closed = False
         self.frames: list[bytes] = []
         self.query_calls = 0
@@ -47,6 +49,8 @@ class FakeP2P:
     def send(self, opcode: int, payload: bytes = b"") -> int:
         self.sends.append((opcode, payload))
         # The SDK answers with a code, and a one-shot control now reads it.
+        if self.send_script:
+            return self.send_script.pop(0)
         return self.send_result
 
     def drain(self, _timeout: float) -> None:
@@ -1417,3 +1421,72 @@ def test_a_new_session_stops_a_camera_that_may_still_be_turning(
     p2p = fb.P2PWorker(args, "DEV")._ensure()
     stops = [p for op, p in p2p.sends if op == fp.CMD3["PAN"] and p[1] == 0]
     assert bool(stops) is stopped
+
+
+# --- review of 1.3.17: the stop is owed once a move is accepted ---------------
+
+
+def test_an_fb0030_is_stopped_even_if_reading_the_reply_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The reply used to be read before the wait that owes the stop, so a
+    failure reading it left the camera turning."""
+    fake, worker = _panner(monkeypatch, "FB0030")
+
+    def broken(_timeout: float) -> None:
+        raise RuntimeError("the reply could not be read")
+
+    monkeypatch.setattr(fake, "drain", broken)
+    with pytest.raises(RuntimeError, match="could not be read"):
+        worker.pan("left", 60)
+    pans = _pans(fake)
+    assert len(pans) == 2
+    assert pans[-1][1] == 0, "the motor was left running"
+
+
+@pytest.mark.parametrize("product", ["FB0030", "MC0030"])
+def test_a_refused_stop_is_not_reported_as_success(
+    monkeypatch: pytest.MonkeyPatch, product: str
+) -> None:
+    """A camera that refused the stop may still be turning; saying the pan
+    worked would hide that."""
+    fake, worker = _panner(monkeypatch, product)
+    fake.send_script = [0, -20015]  # the move is accepted, the stop refused
+    with pytest.raises(fb.BridgeUnavailable, match="may still be turning"):
+        worker.pan("right", 60)
+
+
+@pytest.mark.parametrize("product", ["FB0030", "MC0030"])
+def test_the_first_error_wins_when_the_stop_is_refused_too(
+    monkeypatch: pytest.MonkeyPatch, product: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    """When the wait fails and the stop is refused as well, the caller sees
+    what cut the wait short, and the refused stop is logged."""
+    fake, worker = _panner(monkeypatch, product)
+    fake.send_script = [0, -20015]
+
+    def interrupted(_seconds: float) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(fb.time, "sleep", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        worker.pan("left", 60)
+    assert "could not stop the camera after a failed pan" in caplog.text
+
+
+def test_a_refused_stop_at_the_start_of_a_session_is_logged_not_fatal(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    class Refusing(_ConnectingP2P):
+        def send(self, opcode: int, payload: bytes = b"") -> int:
+            super().send(opcode, payload)
+            return -20015
+
+    monkeypatch.setattr(fb.asyncio, "run", lambda coro: coro)
+    monkeypatch.setattr(fb.fp, "fetch_p2p_credentials", lambda _d: dict(_CREDS))
+    monkeypatch.setattr(fb.fp, "FurboP2P", Refusing)
+    args = argparse.Namespace(
+        device=None, lib=None, region="us", tutk_log=False, tcp_relay=False, timeout=10
+    )
+    assert isinstance(fb.P2PWorker(args, "DEV")._ensure(), Refusing)
+    assert "could not stop Kitchen at the start of a session" in caplog.text

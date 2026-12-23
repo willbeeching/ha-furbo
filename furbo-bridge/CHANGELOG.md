@@ -3,6 +3,18 @@
 Home Assistant shows this file when an update is available, so every version
 that ships to users gets an entry here.
 
+## 1.3.18
+
+- **A pan stop is sent even when reading the camera's reply fails.** In
+  1.3.17 an FB0030's reply to the pan step was read before the wait that
+  sends the stop, so an error reading it could leave the camera turning to
+  its end stop. The stop is now owed as soon as the camera accepts the move.
+- **A refused pan stop is reported, not hidden.** If the camera refused the
+  stop, the pan still reported success, though the camera might still be
+  turning. It now fails, on the FB0030 and the MC0030, so Home Assistant shows
+  the error. When something else had already gone wrong, that error is the one
+  reported and the refused stop is logged.
+
 ## 1.3.17
 
 - **Pan on a Furbo 360 (FB0030) no longer runs to the end stop on cameras

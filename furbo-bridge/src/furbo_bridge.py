@@ -572,9 +572,14 @@ class P2PWorker:
         if creds["product"] in PAN_NEEDS_STOP | PAN_STOP_AFTER_STEP:
             # If a previous run died between starting a pan and stopping it,
             # this camera may still be turning. Nothing else would ever halt it,
-            # so the first thing a new session does is say stop.
-            with contextlib.suppress(Exception):
+            # so the first thing a new session does is say stop. A refusal is
+            # logged rather than raised: the session itself is good.
+            try:
                 self._halt_pan(p2p)
+            except Exception as exc:
+                _LOGGER.warning(
+                    "could not stop %s at the start of a session: %s", creds["name"], exc
+                )
         self.last_error = None
         self.needs_login = False
         self._login_backoff = LOGIN_BACKOFF_START
@@ -875,18 +880,24 @@ class P2PWorker:
                 self._pan_until_stopped(p2p, direction, degrees)
                 return
             step = bytes([fp.PAN_DIR[direction], degrees, 0, 0, 0, 0])
+            if product not in PAN_STOP_AFTER_STEP:
+                self._sent(p2p, fp.CMD3["PAN"], step, f"a pan {direction}")
+                return
             started = time.monotonic()
-            # Raises if the camera refused the step, so nothing below runs for
-            # a camera that never moved.
-            self._sent(p2p, fp.CMD3["PAN"], step, f"a pan {direction}")
-            if product in PAN_STOP_AFTER_STEP:
-                try:
-                    time.sleep(max(0.0, PAN_STEP_SETTLE - (time.monotonic() - started)))
-                finally:
-                    # Owed whatever happened to the wait, as in
-                    # _pan_until_stopped, and logged rather than raised.
-                    with contextlib.suppress(Exception):
-                        self._halt_pan(p2p)
+            ret = p2p.send(fp.CMD3["PAN"], step)
+            if ret < 0:
+                # Nothing moved, so there is nothing to stop.
+                raise BridgeUnavailable(
+                    f"the camera did not accept a pan {direction}: {fp.err(ret)}"
+                )
+
+            def settle() -> None:
+                # The reply is read inside the wait, not before it: once the
+                # step is accepted the stop is owed, even if reading fails.
+                p2p.drain(1.0)
+                time.sleep(max(0.0, PAN_STEP_SETTLE - (time.monotonic() - started)))
+
+            self._wait_then_stop(p2p, settle)
 
     def _pan_until_stopped(self, p2p: Any, direction: str, units: int) -> None:
         """Start the motor, wait, and stop it, for a camera that will not.
@@ -907,21 +918,40 @@ class P2PWorker:
         if ret < 0:
             # Nothing is moving, so there is nothing to stop.
             raise BridgeUnavailable(f"the camera did not accept a pan {direction}: {fp.err(ret)}")
-        try:
-            time.sleep(max(0.0, hold))
-        finally:
-            # Sent whatever happened to the wait, and its own failure is
-            # logged rather than raised: an exception here would replace a
-            # camera that is still moving with a stack trace, and there is no
-            # second chance to halt it.
-            with contextlib.suppress(Exception):
-                self._halt_pan(p2p)
+        self._wait_then_stop(p2p, lambda: time.sleep(max(0.0, hold)))
         p2p.drain(1.0)
+
+    def _wait_then_stop(self, p2p: Any, wait: Any) -> None:
+        """Run ``wait``, then stop the motor, however the wait ends.
+
+        The stop is owed as soon as a move has been accepted. If the wait
+        fails, the stop is still sent and its own refusal is only logged, so
+        the error that cut the wait short is the one the caller sees. If the
+        wait ends normally, a refused stop is raised: the camera may still be
+        turning, and a pan that reported success would hide that.
+        """
+        try:
+            wait()
+        except BaseException:
+            try:
+                self._halt_pan(p2p)
+            except Exception as stop_exc:
+                _LOGGER.warning("could not stop the camera after a failed pan: %s", stop_exc)
+            raise
+        self._halt_pan(p2p)
 
     @staticmethod
     def _halt_pan(p2p: Any) -> None:
-        """Tell the motor to stop. Harmless on a camera that is already still."""
-        p2p.send(fp.CMD3["PAN"], bytes([fp.PAN_DIR["left"], 0, 0, 0, 0, 0]))
+        """Tell the motor to stop. Harmless on a camera that is already still.
+
+        Raises BridgeUnavailable when the camera refuses it, which means it
+        may still be turning.
+        """
+        ret = p2p.send(fp.CMD3["PAN"], bytes([fp.PAN_DIR["left"], 0, 0, 0, 0, 0]))
+        if ret < 0:
+            raise BridgeUnavailable(
+                f"the camera did not accept the pan stop and may still be turning: {fp.err(ret)}"
+            )
 
     def toss(self) -> None:
         with self._lock:
