@@ -205,8 +205,9 @@ def test_a_command_the_camera_accepts_stays_quiet(monkeypatch: pytest.MonkeyPatc
 # Measured on two MC0030 units and reported on #9: the PAN value is a speed,
 # not a step, and with no stop packet the motor runs to the mechanical end. At
 # the 60 the integration's button sends that is a full sweep in about four and
-# a half seconds, every press. An FB0030's press is a bounded step that halts
-# on its own, so it must keep the single packet it has always sent.
+# a half seconds, every press. FB0030 units differ: some take a bounded step,
+# some run on like an MC0030, and nothing the cloud reports tells them apart,
+# so an FB0030 keeps its step and gets a stop once a step would have finished.
 
 
 def _panner(monkeypatch: pytest.MonkeyPatch, product: str) -> tuple[Any, Any]:
@@ -276,14 +277,56 @@ def test_the_hold_follows_the_distance_asked_for(
     assert waited[0] <= fb.PAN_MAX_HOLD
 
 
-def test_a_camera_that_stops_itself_is_left_alone(monkeypatch: pytest.MonkeyPatch) -> None:
-    """An FB0030's press is a bounded step. A stop packet would cut it short,
-    and the single packet has been right for it all along."""
+def test_an_fb0030_keeps_its_step_and_is_stopped_after_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The step a bounded FB0030 has always had, then a stop that is a no-op
+    for it and keeps one that runs on from reaching its end stop (#9)."""
     fake, worker = _panner(monkeypatch, "FB0030")
+    waited: list[float] = []
+    monkeypatch.setattr(fb.time, "sleep", waited.append)
     worker.pan("right", 60)
     pans = _pans(fake)
-    assert len(pans) == 1, f"an FB0030 must get one packet, got {pans}"
-    assert pans[0][1] == 60, "and the number it was given, not a speed"
+    assert pans[0] == bytes([fp.PAN_DIR["right"], 60, 0, 0, 0, 0]), "the step is unchanged"
+    assert pans[1][1] == 0, "followed by the stop"
+    assert len(pans) == 2
+    # Counted from the step, so at most the settle time.
+    assert len(waited) == 1
+    assert 0.0 <= waited[0] <= fb.PAN_STEP_SETTLE
+
+
+def test_an_fb0030_is_stopped_even_if_the_wait_is_cut_short(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake, worker = _panner(monkeypatch, "FB0030")
+
+    def interrupted(_seconds: float) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(fb.time, "sleep", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        worker.pan("left", 60)
+    assert _pans(fake)[-1][1] == 0, "the motor may have been left running"
+
+
+def test_a_refused_fb0030_step_is_not_followed_by_a_stop(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake, worker = _panner(monkeypatch, "FB0030")
+    fake.send_result = -20015
+    with pytest.raises(fb.BridgeUnavailable):
+        worker.pan("right", 60)
+    assert len(_pans(fake)) == 1, "nothing moved, so nothing to stop"
+
+
+def test_a_camera_nobody_has_measured_keeps_one_packet(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A model outside both lists keeps the single packet it has always had."""
+    fake, worker = _panner(monkeypatch, "FB0099")
+    worker.pan("right", 60)
+    pans = _pans(fake)
+    assert pans == [bytes([fp.PAN_DIR["right"], 60, 0, 0, 0, 0])]
 
 
 def test_refresh_normalises_state(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1351,3 +1394,26 @@ def test_another_camera_s_restart_keeps_the_time_already_waited(
     # And a hold that has already run out holds nothing.
     clock.now += fb.STUCK_HOLD_START
     assert fb.P2PWorker(args, "A")._connect_retry_at == 0.0
+
+
+@pytest.mark.parametrize(
+    ("product", "stopped"),
+    [("MC0030", True), ("FB0030", True), ("FB0099", False)],
+)
+def test_a_new_session_stops_a_camera_that_may_still_be_turning(
+    monkeypatch: pytest.MonkeyPatch, product: str, stopped: bool
+) -> None:
+    """A run that died between a pan and its stop leaves the motor going.
+
+    For a camera that can run on, the first thing a new session sends is the
+    stop. A model nobody has measured is sent nothing it never got before.
+    """
+    monkeypatch.setattr(fb.asyncio, "run", lambda coro: coro)
+    monkeypatch.setattr(fb.fp, "fetch_p2p_credentials", lambda _d: dict(_CREDS, product=product))
+    monkeypatch.setattr(fb.fp, "FurboP2P", _ConnectingP2P)
+    args = argparse.Namespace(
+        device=None, lib=None, region="us", tutk_log=False, tcp_relay=False, timeout=10
+    )
+    p2p = fb.P2PWorker(args, "DEV")._ensure()
+    stops = [p for op, p in p2p.sends if op == fp.CMD3["PAN"] and p[1] == 0]
+    assert bool(stops) is stopped

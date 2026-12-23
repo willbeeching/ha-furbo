@@ -113,10 +113,9 @@ AUDIO_RETRY_AFTER_NO = 600.0
 # until it is told to stop or reaches its mechanical end. Measured on two
 # MC0030 units and reported on #9, where without a stop packet the camera ran
 # for 22, 27 and over 61 seconds and only ever halted at the end stop. An
-# FB0030 is not like this: its press is a bounded step that stops on its own,
-# and a stop packet would only cut it short, so it keeps the single packet it
-# has always sent. No other model is listed, because no other model has been
-# measured; a camera we have not seen keeps the behaviour it has today.
+# FB0030 is handled by PAN_STOP_AFTER_STEP below. No other model is listed,
+# because no other model has been measured; a camera we have not seen keeps the
+# behaviour it has today.
 PAN_NEEDS_STOP = frozenset({"MC0030"})
 # The speed to ask for on those cameras. Their own report gives roughly
 # value x 4.85 position units per second, symmetric in both directions, so
@@ -129,6 +128,18 @@ PAN_UNITS_PER_SPEED = 4.85
 # as an int32 spanning -668..+668, so the whole sweep is 1336 units and three
 # seconds at the speed above covers less than a quarter of it.
 PAN_MAX_HOLD = 3.0
+# FB0030 units do not all pan alike (#9). On one, a press is a bounded step of
+# a few degrees that stops on its own. On another, with the same firmware,
+# library version and feature sets, the value acts as a speed and the camera
+# runs to its end stop, about 13.5 seconds at the 60 one press sends. The cloud
+# reports nothing that tells them apart, so every FB0030 keeps the step it has
+# always been sent and gets the stop packet once a bounded step has finished:
+# nothing to stop on the first kind, and a limit on how far the second goes.
+PAN_STOP_AFTER_STEP = frozenset({"FB0030"})
+# How long after the step the stop is sent, counted from the step. Long enough
+# for a bounded step to have finished; on a camera that keeps going it is how
+# long it moves, about 100 of the 1336-unit sweep at the speed 60 gives.
+PAN_STEP_SETTLE = 1.0
 # Whether to ask the camera for sound at all, from the add-on's audio option.
 AUDIO_ENABLED = os.environ.get("FURBO_AUDIO", "").strip().lower() == "true"
 # How long a reconnect waits for the frame reader to leave the SDK.
@@ -558,9 +569,9 @@ class P2PWorker:
             "product": creds["product"],
         }
         self._p2p = p2p
-        if creds["product"] in PAN_NEEDS_STOP:
+        if creds["product"] in PAN_NEEDS_STOP | PAN_STOP_AFTER_STEP:
             # If a previous run died between starting a pan and stopping it,
-            # this camera is still turning. Nothing else would ever halt it,
+            # this camera may still be turning. Nothing else would ever halt it,
             # so the first thing a new session does is say stop.
             with contextlib.suppress(Exception):
                 self._halt_pan(p2p)
@@ -836,8 +847,9 @@ class P2PWorker:
     # What the second byte of a V3 PAN payload actually is. Not an angle, on any
     # camera measured so far, whatever the API field is called.
     #
-    # On an FB0030, one press sends 60 and the view moves a few degrees: small,
-    # repeatable, and the camera stops on its own. Six presses, alternating
+    # On some FB0030 units, one press sends 60 and the view moves a few degrees:
+    # small, repeatable, and the camera stops on its own. Others treat it as a
+    # speed and run to the end stop; see PAN_STOP_AFTER_STEP. Six presses, alternating
     # direction, returned to within a fraction of a step of where they started, so
     # the step is consistent and symmetric -- it is simply not sixty of anything.
     # The integration's own comment, "matching one press in the app", is the
@@ -858,11 +870,23 @@ class P2PWorker:
             p2p = self._ensure()
             if p2p.proto != "v3":
                 raise BridgeUnavailable("pan is only available on V3 cameras")
-            if self.device.get("product") in PAN_NEEDS_STOP:
+            product = self.device.get("product")
+            if product in PAN_NEEDS_STOP:
                 self._pan_until_stopped(p2p, direction, degrees)
                 return
             step = bytes([fp.PAN_DIR[direction], degrees, 0, 0, 0, 0])
+            started = time.monotonic()
+            # Raises if the camera refused the step, so nothing below runs for
+            # a camera that never moved.
             self._sent(p2p, fp.CMD3["PAN"], step, f"a pan {direction}")
+            if product in PAN_STOP_AFTER_STEP:
+                try:
+                    time.sleep(max(0.0, PAN_STEP_SETTLE - (time.monotonic() - started)))
+                finally:
+                    # Owed whatever happened to the wait, as in
+                    # _pan_until_stopped, and logged rather than raised.
+                    with contextlib.suppress(Exception):
+                        self._halt_pan(p2p)
 
     def _pan_until_stopped(self, p2p: Any, direction: str, units: int) -> None:
         """Start the motor, wait, and stop it, for a camera that will not.

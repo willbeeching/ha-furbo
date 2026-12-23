@@ -3,6 +3,17 @@
 Home Assistant shows this file when an update is available, so every version
 that ships to users gets an entry here.
 
+## 1.3.17
+
+- **Pan on a Furbo 360 (FB0030) no longer runs to the end stop on cameras
+  that keep turning (#9).** FB0030 units differ: on some a press is a small
+  step that stops by itself, on others the camera keeps turning until it hits
+  the end, about 13.5 seconds. Nothing the Furbo cloud reports tells the two
+  apart, so every FB0030 now gets a stop one second after the step. A camera
+  that has already stopped is unaffected; one that keeps going moves for about
+  a second instead. A new session also sends the stop first, in case a camera
+  was left turning.
+
 ## 1.3.16
 
 - **Newer base image and cryptography 51.0.0.** Built on the python:3.12-slim
