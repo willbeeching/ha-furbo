@@ -21,6 +21,8 @@ the live Furbo cloud. Negative results are kept deliberately.
 | 2026-09-06 | n/a (arm64 host) | Add-on image build | `docker build` of `furbo-bridge/` under colima | Image builds; pinned TUTK + go2rtc checksums verify | Verified; a deliberately wrong TUTK hash aborts the build |
 | n/a | n/a | Bridge controls | Unit tests with a mocked bridge client; bridge HTTP layer tested against a fake session | Switch, number, select and button entities write through the bridge | Tested; the bridge process not yet run against the camera |
 | n/a | n/a | Bridge API auth | Add-on test suite drives the real aiohttp app | Anonymous/wrong-token status, control and settings requests are rejected | Verified in tests: every endpoint returns 401 and reaches nothing without the token |
+| 2026-12-23 | FB0030 / 108 (lib 003.021) | Pan, one press each way | Home Assistant pan buttons through add-on 1.3.16 (value 60, single packet), snapshots before and for 16 s after | Bounded step | Verified on the maintainer's unit: each press moved a few degrees, settled within about a second and stayed put, left and right, mid-range |
+| 2026-12-23 | FB0030 / 108 (lib 003.021) | Pan, one press | Reported on #9 by another user, frame by frame | Bounded step | **Negative:** the value acts as a speed. 60 ran about 13.5 s to the end stop, 20 about a third as fast. Same firmware, library, feature sets and plan as the unit above, so nothing the cloud reports tells the two apart; add-on 1.3.17 stops every FB0030 one second after the step |
 
 ## Still to verify on real hardware or a live account
 
@@ -33,6 +35,8 @@ the live Furbo cloud. Negative results are kept deliberately.
   protected stream over the network).
 - The talkback path through a real browser: HA dashboard microphone -> go2rtc
   (PCMA) -> `talk.sh` -> the camera speaker, over HTTPS.
+- Add-on 1.3.17's stop after an FB0030 pan step: that it leaves a bounded
+  step unchanged, and that it halts a unit which runs on after about a second.
 - The bridge's HTTP API (`furbo_p2p.py serve`) against the camera, including
   a control session alongside go2rtc's video session.
 - The full add-on running under a real Home Assistant Supervisor (auto-discovery
