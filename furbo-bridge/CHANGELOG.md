@@ -13,6 +13,13 @@ that ships to users gets an entry here.
   that has already stopped is unaffected; one that keeps going moves for about
   a second instead. A new session also sends the stop first, in case a camera
   was left turning.
+- **Newer base image.** Built on the python:3.12-slim from 19 December, which
+  carries Debian's fixes for glibc (CVE-2026-136270) and shadow
+  (CVE-2026-150246) as well as the zstd and OpenSSL fixes the build used to
+  add itself, so it now adds none.
+- **cryptography 51.0.0, for real this time.** 1.3.16 said it moved to
+  51.0.0, but the locked list the image installs from was not regenerated, so
+  it still installed 50.0.2. It now installs 51.0.0. No behaviour change.
 
 ## 1.3.16
 
