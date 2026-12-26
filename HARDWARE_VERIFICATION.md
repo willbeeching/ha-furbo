@@ -25,9 +25,12 @@ the live Furbo cloud. Negative results are kept deliberately.
 | 2026-12-23 | FB0030 / 108 (lib 003.021) | Pan, one press | Reported on #9 by another user, frame by frame | Bounded step | **Negative:** the value acts as a speed. 60 ran about 13.5 s to the end stop, 20 about a third as fast. Same firmware, library, feature sets and plan as the unit above, so nothing the cloud reports tells the two apart; add-on 1.3.17 stops every FB0030 one second after the step |
 | 2026-12-23 | FB0030 / 108 (lib 003.021) | Pan with the stop 1.3.17 added | Add-on 1.3.18 on the maintainer's unit: one press left, then two right, snapshots after each; add-on log | Step unchanged, stop accepted | Verified: steps the same size as without the stop (about 20 px left, 30 px on the second right press; the first press after reversing moved less, as a reversal did before), no refusal logged for the stop after each press or the one sent at session start |
 | 2026-12-23 | FB0030 / 108 (lib 003.021) | Pan with the stop, on a unit that runs on | Add-on 1.3.18, reported on #9 by the user whose unit ran to its end stop: 10 presses both ways, live picture | Moves about a second, then stops | Verified: each press moved the view about 19 to 23% of the frame width and stopped after 1.0 to 1.3 s; nothing ran on. A second press half a second after the first followed on, about 2 s in all |
+| 2026-12-26 | FBC0035 / 056 | Pan, one press | Reported on #9 with add-on 1.3.19 and integration 1.8.4 | Stops by itself | **Negative:** the camera keeps turning to its end stop, in both directions. Add-on 1.3.20 gives it the FB0030's stop one second after the step |
 
 ## Still to verify on real hardware or a live account
 
+- The stop after a pan step on the FBC0035 (add-on 1.3.20): that one press
+  moves it for about a second and then stops.
 - Token lifetime and the reauth flow firing on a genuinely expired token.
 - Alert switch toggling actually changing camera behaviour (only echo verified).
 - Multiple cameras on one account (only single-camera verified).

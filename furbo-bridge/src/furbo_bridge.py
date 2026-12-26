@@ -135,7 +135,9 @@ PAN_MAX_HOLD = 3.0
 # reports nothing that tells them apart, so every FB0030 keeps the step it has
 # always been sent and gets the stop packet once a bounded step has finished:
 # nothing to stop on the first kind, and a limit on how far the second goes.
-PAN_STOP_AFTER_STEP = frozenset({"FB0030"})
+# The FBC0035 cat camera runs to its end stop too (reported on #9, firmware
+# 056) and gets the same treatment.
+PAN_STOP_AFTER_STEP = frozenset({"FB0030", "FBC0035"})
 # How long after the step the stop is sent, counted from the step. Long enough
 # for a bounded step to have finished; on a camera that keeps going it is how
 # long it moves, about 100 of the 1336-unit sweep at the speed 60 gives.

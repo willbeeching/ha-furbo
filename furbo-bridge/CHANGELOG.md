@@ -3,6 +3,13 @@
 Home Assistant shows this file when an update is available, so every version
 that ships to users gets an entry here.
 
+## 1.3.20
+
+- **Pan on the FBC0035 cat camera no longer runs to the end stop (#9).** One
+  press kept the camera turning until it hit the end. It now gets the same
+  stop as the Furbo 360 (FB0030): one second after the step, so a press moves
+  the camera for about a second.
+
 ## 1.3.19
 
 - **cryptography 51.0.1.** A patch release of the library the add-on uses for

@@ -281,12 +281,14 @@ def test_the_hold_follows_the_distance_asked_for(
     assert waited[0] <= fb.PAN_MAX_HOLD
 
 
+@pytest.mark.parametrize("product", ["FB0030", "FBC0035"])
 def test_an_fb0030_keeps_its_step_and_is_stopped_after_it(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, product: str
 ) -> None:
     """The step a bounded FB0030 has always had, then a stop that is a no-op
-    for it and keeps one that runs on from reaching its end stop (#9)."""
-    fake, worker = _panner(monkeypatch, "FB0030")
+    for it and keeps one that runs on from reaching its end stop (#9). The
+    FBC0035 cat camera runs on as well and gets the same."""
+    fake, worker = _panner(monkeypatch, product)
     waited: list[float] = []
     monkeypatch.setattr(fb.time, "sleep", waited.append)
     worker.pan("right", 60)
@@ -1402,7 +1404,7 @@ def test_another_camera_s_restart_keeps_the_time_already_waited(
 
 @pytest.mark.parametrize(
     ("product", "stopped"),
-    [("MC0030", True), ("FB0030", True), ("FB0099", False)],
+    [("MC0030", True), ("FB0030", True), ("FBC0035", True), ("FB0099", False)],
 )
 def test_a_new_session_stops_a_camera_that_may_still_be_turning(
     monkeypatch: pytest.MonkeyPatch, product: str, stopped: bool
