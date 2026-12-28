@@ -12,6 +12,11 @@ that ships to users gets an entry here.
   7.8 s with it, and once in ten it gave up at 8 s, against about 2 s without
   it. Legacy cameras now get the start alone. Cameras on the current method,
   such as the Furbo 360, are unchanged.
+- **A viewer that leaves early no longer locks out the next one (#30).** If
+  a viewer disconnected while video was still starting, the camera's single
+  video slot was never given back, and every later viewer was refused until
+  the connection to the camera was rebuilt. Slow-starting cameras made this
+  likely. The slot is now released.
 - **Docs: video that freezes every 30 seconds or so.** A new note in the
   add-on's documentation describes a network cause seen on a Wi-Fi mesh and
   the workaround that fixed it.

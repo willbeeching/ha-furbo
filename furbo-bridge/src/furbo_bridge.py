@@ -1424,6 +1424,22 @@ def create_app(
         await run(worker, worker.treat_sound)
         return web.json_response({"ok": True})
 
+    async def _prepare_or_release(
+        worker: Any, response: web.StreamResponse, request: web.Request
+    ) -> None:
+        """Send the response headers, giving the video slot back if that fails.
+
+        open_stream() has already taken the camera's one video slot. If the
+        viewer has gone by now, which a slow camera makes likely, prepare()
+        raises before the handler reaches the block that would release it,
+        and every later viewer got 409 until the session dropped (#30).
+        """
+        try:
+            await response.prepare(request)
+        except BaseException:
+            await run(worker, worker.close_stream)
+            raise
+
     async def get_stream(request: web.Request) -> web.StreamResponse:
         """Serve H.264 from the live session for as long as the viewer stays."""
         worker = target(request)
@@ -1432,7 +1448,7 @@ def create_app(
         response = web.StreamResponse(
             status=200, headers={"Content-Type": "video/H264", "Cache-Control": "no-store"}
         )
-        await response.prepare(request)
+        await _prepare_or_release(worker, response, request)
 
         loop = asyncio.get_running_loop()
         frames = FrameQueue()
@@ -1518,7 +1534,7 @@ def create_app(
             status=200,
             headers={"Content-Type": "video/MP2T", "Cache-Control": "no-store"},
         )
-        await response.prepare(request)
+        await _prepare_or_release(worker, response, request)
 
         loop = asyncio.get_running_loop()
         parts: FrameQueue = FrameQueue()
