@@ -481,8 +481,8 @@ def test_open_stream_starts_video_at_the_requested_quality(
 def test_a_legacy_camera_gets_its_start_without_a_stop_first(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """On an MC0010 the stop just before the start is what lost the video
-    (#29), so a legacy camera is sent the start alone."""
+    """On an MC0010 the stop just before the start delayed the video by
+    several seconds (#29), so a legacy camera is sent the start alone."""
     slept: list[float] = []
     monkeypatch.setattr(fb.time, "sleep", slept.append)
     fake = FakeP2P()

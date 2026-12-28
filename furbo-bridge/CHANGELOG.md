@@ -5,13 +5,13 @@ that ships to users gets an entry here.
 
 ## 1.3.21
 
-- **Video starts more reliably on legacy cameras (#29).** Before starting
-  video, the bridge told the camera to stop any stream it might still be
-  serving. On a Furbo Mini (MC0010), which uses the older connection method,
-  that stop sent just before the start is what kept the video from coming:
-  video came for 1 start in 5 with it and 6 in 8 without. Legacy cameras now
-  get the start alone. Cameras on the current method, such as the Furbo 360,
-  are unchanged.
+- **Video starts faster on legacy cameras (#29).** Before starting video,
+  the bridge told the camera to stop any stream it might still be serving. On
+  a Furbo Mini (MC0010), which uses the older connection method, that stop
+  sent just before the start delayed the video: the first frame took a median
+  7.8 s with it, and once in ten it gave up at 8 s, against about 2 s without
+  it. Legacy cameras now get the start alone. Cameras on the current method,
+  such as the Furbo 360, are unchanged.
 - **Docs: video that freezes every 30 seconds or so.** A new note in the
   add-on's documentation describes a network cause seen on a Wi-Fi mesh and
   the workaround that fixed it.
