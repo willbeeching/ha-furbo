@@ -3,6 +3,13 @@
 Home Assistant shows this file when an update is available, so every version
 that ships to users gets an entry here.
 
+## 1.3.22
+
+- **A viewer that leaves while the camera is starting no longer keeps its
+  video slot (#30).** The slot stayed taken, so everyone after was refused as
+  `stream_busy` until the camera's session reconnected. Most likely on a slow
+  link, where a viewer gives up before the video starts.
+
 ## 1.3.20
 
 - **Pan on the FBC0035 cat camera no longer runs to the end stop (#9).** One

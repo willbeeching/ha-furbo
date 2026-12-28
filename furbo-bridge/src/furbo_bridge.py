@@ -1427,7 +1427,13 @@ def create_app(
         response = web.StreamResponse(
             status=200, headers={"Content-Type": "video/H264", "Cache-Control": "no-store"}
         )
-        await response.prepare(request)
+        try:
+            await response.prepare(request)
+        except BaseException:
+            # The viewer hung up while the camera was starting. Nothing below
+            # has run yet, so the slot has to be handed back here.
+            await run(worker, worker.close_stream)
+            raise
 
         loop = asyncio.get_running_loop()
         frames = FrameQueue()
@@ -1513,7 +1519,13 @@ def create_app(
             status=200,
             headers={"Content-Type": "video/MP2T", "Cache-Control": "no-store"},
         )
-        await response.prepare(request)
+        try:
+            await response.prepare(request)
+        except BaseException:
+            # The viewer hung up while the camera was starting. Nothing below
+            # has run yet, so the slot has to be handed back here.
+            await run(worker, worker.close_stream)
+            raise
 
         loop = asyncio.get_running_loop()
         parts: FrameQueue = FrameQueue()

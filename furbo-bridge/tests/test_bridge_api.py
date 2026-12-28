@@ -18,6 +18,7 @@ from contextlib import asynccontextmanager
 import time
 from typing import Any
 
+from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 import pytest
 
@@ -815,6 +816,48 @@ def test_a_refused_pan_stop_is_not_answered_200(monkeypatch: pytest.MonkeyPatch)
             assert "may still be turning" in (await resp.json())["detail"]
         finally:
             await client.close()
+            executor.shutdown(wait=False)
+
+    asyncio.run(inner())
+
+
+@pytest.mark.parametrize("path", ["/api/av", "/api/stream"])
+def test_viewer_gone_before_the_response_starts_frees_the_slot(path: str) -> None:
+    """A viewer that hangs up while the camera is starting must not keep its slot.
+
+    Served by a plain AppRunner, as the bridge is: aiohttp's TestServer cancels
+    the handler when the client leaves, and the real server does not.
+    """
+
+    async def inner() -> None:
+        worker = FakeWorker()
+        opened = worker.open_stream
+
+        def slow_open(quality: str, audio: bool = False) -> None:
+            opened(quality, audio)
+            time.sleep(0.4)
+
+        worker.open_stream = slow_open  # type: ignore[method-assign]
+        executor = ThreadPoolExecutor(max_workers=1)
+        app = fb.create_app(fb.CameraRegistry([worker]), TOKEN, {worker.key: executor})
+        runner = web.AppRunner(app)
+        await runner.setup()
+        site = web.TCPSite(runner, "127.0.0.1", 0)
+        await site.start()
+        try:
+            port = runner.addresses[0][1]
+            _reader, writer = await asyncio.open_connection("127.0.0.1", port)
+            request = f"GET {path} HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer {TOKEN}\r\n\r\n"
+            writer.write(request.encode())
+            await writer.drain()
+            await asyncio.sleep(0.1)
+            writer.close()
+            await asyncio.sleep(0.8)
+            assert worker.calls[0][0] == "open_stream"
+            assert ("close_stream", ()) in worker.calls
+            assert not worker.streaming
+        finally:
+            await runner.cleanup()
             executor.shutdown(wait=False)
 
     asyncio.run(inner())
