@@ -3,7 +3,7 @@
 Home Assistant shows this file when an update is available, so every version
 that ships to users gets an entry here.
 
-## 1.3.21
+## 1.3.22
 
 - **Video starts faster on legacy cameras (#29).** Before starting video,
   the bridge told the camera to stop any stream it might still be serving. On
@@ -15,6 +15,10 @@ that ships to users gets an entry here.
 - **Docs: video that freezes every 30 seconds or so.** A new note in the
   add-on's documentation describes a network cause seen on a Wi-Fi mesh and
   the workaround that fixed it.
+- **A viewer that leaves while the camera is starting no longer keeps its
+  video slot (#30).** The slot stayed taken, so everyone after was refused as
+  `stream_busy` until the camera's session reconnected. Most likely on a slow
+  link, where a viewer gives up before the video starts.
 
 ## 1.3.20
 
