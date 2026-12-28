@@ -122,6 +122,18 @@ ports also works.
   up as `P2P`, a direct path that is nearly as quick as `LAN`. Or carry the
   search broadcast across with a UDP broadcast relay. Still seeing `relay`
   after either change means UDP between the two hosts is being dropped.
+- **Video that freezes every 30 seconds or so can be the network.** Seen on
+  a Furbo Mini (MC0010) on a Wi-Fi mesh (#29): the log shows `video stopped
+  arriving` or `-20012` again and again, and video comes back in a burst a
+  few seconds later. Packet captures showed the camera going completely
+  silent until it re-learned the bridge host's address with a broadcast ARP
+  request, and broadcast ARP requests for the camera went unanswered while a
+  session was open. What fixed
+  it was on the network side, not in the add-on: a fixed (permanent)
+  neighbour entry for the camera on the host, and the host sending the
+  camera a unicast ARP request and reply every couple of seconds. If your
+  router or mesh has settings that affect broadcast or multicast traffic,
+  those are worth checking first.
 - **One add-on, every camera.** With `device_id` blank the bridge serves every
   camera on the account, each with its own P2P session, controls and video
   slot, so watching one does not stop another. Set `device_id` to a single id,

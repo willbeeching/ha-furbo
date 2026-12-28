@@ -976,11 +976,15 @@ class P2PWorker:
                 raise StreamBusy("a viewer is already streaming")
             p2p = self._ensure()
             number = (fp.QUALITY_V3 if p2p.proto == "v3" else fp.QUALITY)[quality]
-            # Clear any stream the camera still believes it is serving. After an
-            # unclean exit it holds one for the client that went away, and a
-            # start request arriving on top of that returns no data at all.
-            p2p.send(fp.IPCAM_STOP, struct.pack("<i", 0))
-            time.sleep(STREAM_RESTART_SETTLE)
+            if p2p.proto == "v3":
+                # Clear any stream the camera still believes it is serving.
+                # After an unclean exit it holds one for the client that went
+                # away, and a start request arriving on top of that returns no
+                # data at all. Found on a V3 camera. On a legacy one the same
+                # stop just before the start is what kills the video: an MC0010
+                # gave video for 1 start in 5 with it and 6 in 8 without (#29).
+                p2p.send(fp.IPCAM_STOP, struct.pack("<i", 0))
+                time.sleep(STREAM_RESTART_SETTLE)
             p2p.send(fp.IPCAM_START, struct.pack("<i", number))
             if audio:
                 # Asked for separately from video; a camera that has nothing to

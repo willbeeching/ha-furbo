@@ -3,6 +3,19 @@
 Home Assistant shows this file when an update is available, so every version
 that ships to users gets an entry here.
 
+## 1.3.21
+
+- **Video starts more reliably on legacy cameras (#29).** Before starting
+  video, the bridge told the camera to stop any stream it might still be
+  serving. On a Furbo Mini (MC0010), which uses the older connection method,
+  that stop sent just before the start is what kept the video from coming:
+  video came for 1 start in 5 with it and 6 in 8 without. Legacy cameras now
+  get the start alone. Cameras on the current method, such as the Furbo 360,
+  are unchanged.
+- **Docs: video that freezes every 30 seconds or so.** A new note in the
+  add-on's documentation describes a network cause seen on a Wi-Fi mesh and
+  the workaround that fixed it.
+
 ## 1.3.20
 
 - **Pan on the FBC0035 cat camera no longer runs to the end stop (#9).** One

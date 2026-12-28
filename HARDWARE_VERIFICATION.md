@@ -26,9 +26,13 @@ the live Furbo cloud. Negative results are kept deliberately.
 | 2026-12-23 | FB0030 / 108 (lib 003.021) | Pan with the stop 1.3.17 added | Add-on 1.3.18 on the maintainer's unit: one press left, then two right, snapshots after each; add-on log | Step unchanged, stop accepted | Verified: steps the same size as without the stop (about 20 px left, 30 px on the second right press; the first press after reversing moved less, as a reversal did before), no refusal logged for the stop after each press or the one sent at session start |
 | 2026-12-23 | FB0030 / 108 (lib 003.021) | Pan with the stop, on a unit that runs on | Add-on 1.3.18, reported on #9 by the user whose unit ran to its end stop: 10 presses both ways, live picture | Moves about a second, then stops | Verified: each press moved the view about 19 to 23% of the frame width and stopped after 1.0 to 1.3 s; nothing ran on. A second press half a second after the first followed on, about 2 s in all |
 | 2026-12-26 | FBC0035 / 056 | Pan, one press | Reported on #9 with add-on 1.3.19 and integration 1.8.4 | Stops by itself | **Negative:** the camera keeps turning to its end stop, in both directions. Add-on 1.3.20 gives it the FB0030's stop one second after the step |
+| 2026-12-28 | MC0010 / 120 (legacy P2P, no AuthKey) | Live video over LAN on a Wi-Fi mesh | Reported on #29 with bridge 1.3.16 standalone, packet captures on the bridge host | Continuous video | **Negative:** video froze for 9 to 37 s about every 30 s. The camera sent nothing during a freeze; each ended when it broadcast an ARP request for the bridge host. Broadcast ARP requests for the camera went unanswered while a session was open. A unicast ARP keep-alive every 2 s and a permanent neighbour entry on the host gave 182 s of continuous video. Network side; documented in the add-on's DOCS.md, not changed in the bridge |
+| 2026-12-28 | MC0010 / 120 (legacy P2P) | Video start after IPCAM_STOP then IPCAM_START | Reported on #29: back-to-back 15 s streams, with and without the stop | Video on every start | **Negative with the stop:** 1 start in 5 gave video. Without it: 3 in 5, then 6 in 8. Add-on 1.3.21 sends legacy cameras the start alone; V3 cameras keep the stop |
 
 ## Still to verify on real hardware or a live account
 
+- A legacy camera after an unclean bridge exit mid-stream, now that 1.3.21
+  sends it no stop before the start: that video still starts.
 - The stop after a pan step on the FBC0035 (add-on 1.3.20): that one press
   moves it for about a second and then stops.
 - Token lifetime and the reauth flow firing on a genuinely expired token.

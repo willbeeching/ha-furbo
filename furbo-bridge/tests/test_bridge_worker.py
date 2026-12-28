@@ -478,6 +478,22 @@ def test_open_stream_starts_video_at_the_requested_quality(
     assert worker.streaming is True
 
 
+def test_a_legacy_camera_gets_its_start_without_a_stop_first(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """On an MC0010 the stop just before the start is what lost the video
+    (#29), so a legacy camera is sent the start alone."""
+    slept: list[float] = []
+    monkeypatch.setattr(fb.time, "sleep", slept.append)
+    fake = FakeP2P()
+    fake.proto = "v2"
+    worker = _worker_with(monkeypatch, fake)
+    worker.open_stream("1080p")
+    assert fake.sends == [(fp.IPCAM_START, struct.pack("<i", fp.QUALITY["1080p"]))]
+    assert slept == [], "no settle is owed without a stop to settle after"
+    assert worker.streaming is True
+
+
 # Annex B frames, because the reader now opens a stream on the parameter set
 # that tells a decoder the frame size. "abcd" was never valid H.264, so tests
 # carrying it were quietly asserting that undecodable bytes reach the viewer.
