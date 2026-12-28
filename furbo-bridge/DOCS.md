@@ -131,9 +131,11 @@ ports also works.
   session was open. What fixed
   it was on the network side, not in the add-on: a fixed (permanent)
   neighbour entry for the camera on the host, and the host sending the
-  camera a unicast ARP request and reply every couple of seconds. If your
-  router or mesh has settings that affect broadcast or multicast traffic,
-  those are worth checking first.
+  camera a unicast ARP request and reply every couple of seconds. On a
+  second network, with a Furbo (FB0025) on an eero mesh and the same 30
+  second rhythm, restarting the mesh node both devices were connected to
+  fixed it. If your router or mesh has settings that affect broadcast or
+  multicast traffic, those are worth checking first.
 - **One add-on, every camera.** With `device_id` blank the bridge serves every
   camera on the account, each with its own P2P session, controls and video
   slot, so watching one does not stop another. Set `device_id` to a single id,
