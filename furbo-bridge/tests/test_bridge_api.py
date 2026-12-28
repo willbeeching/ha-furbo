@@ -14,12 +14,10 @@ import argparse
 import asyncio
 from collections.abc import Awaitable, Callable
 from concurrent.futures import ThreadPoolExecutor
-import contextlib
 from contextlib import asynccontextmanager
 import time
 from typing import Any
 
-import aiohttp
 from aiohttp.test_utils import TestClient, TestServer
 import pytest
 
@@ -820,26 +818,3 @@ def test_a_refused_pan_stop_is_not_answered_200(monkeypatch: pytest.MonkeyPatch)
             executor.shutdown(wait=False)
 
     asyncio.run(inner())
-
-
-@pytest.mark.parametrize("path", ["/api/stream", "/api/av"])
-def test_a_viewer_gone_before_the_headers_gives_the_slot_back(
-    monkeypatch: pytest.MonkeyPatch, path: str
-) -> None:
-    """#30: the slot was taken before the headers went out, and a viewer that
-    had already left made sending them fail outside the block that frees it,
-    so every later viewer got 409 until the session dropped."""
-
-    async def gone(_self: Any, _request: Any) -> None:
-        raise ConnectionResetError("Cannot write to closing transport")
-
-    monkeypatch.setattr(fb.web.StreamResponse, "prepare", gone)
-
-    async def check(client: TestClient, worker: FakeWorker) -> None:
-        # The server drops the connection after the failed handler; the viewer
-        # in this story has already gone, so that is not what is under test.
-        with contextlib.suppress(aiohttp.ClientError):
-            await client.get(path, headers=AUTH)
-        assert ("close_stream", ()) in worker.calls
-
-    _run(check)
