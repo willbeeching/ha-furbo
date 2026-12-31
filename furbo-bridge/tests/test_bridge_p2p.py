@@ -717,3 +717,60 @@ def test_frame_trace_prints_when_the_option_asks_for_it(
     monkeypatch.setenv("GO2RTC_LOG", "debug")
     fp.trace("recv GET_CAMERA_ON [0x1000a] (2 bytes) 0001")
     assert "recv GET_CAMERA_ON [0x1000a] (2 bytes) 0001" in capsys.readouterr().err
+
+
+# --- review of 1.3.23: waits must not follow the wall clock -------------------
+
+
+class _Clocks:
+    """A monotonic clock that ticks on, and a wall clock set back 10 s."""
+
+    def __init__(self) -> None:
+        self.mono = 100.0
+        self.wall = 1000.0
+
+    def monotonic(self) -> float:
+        self.mono += 0.05
+        return self.mono
+
+    def time(self) -> float:
+        # Each read is ten seconds earlier than the last, as if the clock
+        # kept being set back. A wait on it would never end.
+        self.wall -= 10.0
+        return self.wall
+
+
+def _quiet_session(monkeypatch: pytest.MonkeyPatch) -> tuple[Any, _Clocks]:
+    clocks = _Clocks()
+    monkeypatch.setattr(fp.time, "monotonic", clocks.monotonic)
+    monkeypatch.setattr(fp.time, "time", clocks.time)
+    monkeypatch.setattr(fp.time, "sleep", lambda _s: None)
+    session = object.__new__(fp.FurboP2P)
+    polls: list[int] = []
+
+    def silent(_timeout_ms: int = 10) -> None:
+        polls.append(1)
+        assert len(polls) < 1000, "the wait did not end"
+
+    session.poll = silent
+    return session, clocks
+
+
+def test_drain_ends_on_time_when_the_clock_is_set_back(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The pan stop waits on drain(). With the wall clock set back it ran ten
+    seconds long, enough for a camera to reach its end stop (#32 review)."""
+    session, clocks = _quiet_session(monkeypatch)
+    started = clocks.mono
+    session.drain(1.0)
+    assert clocks.mono - started == pytest.approx(1.0, abs=0.2)
+
+
+def test_a_reply_wait_ends_on_time_when_the_clock_is_set_back(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    session, clocks = _quiet_session(monkeypatch)
+    started = clocks.mono
+    assert session.await_reply(0x1234, 1.0) is False
+    assert clocks.mono - started == pytest.approx(1.0, abs=0.2)

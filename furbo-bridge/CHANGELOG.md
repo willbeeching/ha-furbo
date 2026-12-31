@@ -12,6 +12,11 @@ that ships to users gets an entry here.
   second after its step, except the Furbo Mini Cat (MC0030), which has its own
   timed pan. A camera that stops by itself is unaffected; one that does not
   moves for about a second instead of running to the end.
+- **A clock change can no longer delay the pan stop.** The wait before the
+  stop measured time with the system clock, so if the clock was set back the
+  stop came late by the same amount, ten seconds late for a ten-second
+  change. Waits for a camera's replies now use a clock that only moves
+  forward.
 
 ## 1.3.22
 

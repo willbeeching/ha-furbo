@@ -1385,9 +1385,10 @@ class FurboP2P:
         reply that arrives out of order still lands in state. Returns whether
         the camera answered; a refusal counts as an answer.
         """
-        end = time.time() + timeout
+        # Monotonic, so a clock adjustment cannot stretch the wait.
+        end = time.monotonic() + timeout
         seen: list[int] = []
-        while time.time() < end:
+        while time.monotonic() < end:
             got = self.poll(100)
             if got is None:
                 continue
@@ -1405,8 +1406,10 @@ class FurboP2P:
         return False
 
     def drain(self, seconds: float) -> None:
-        end = time.time() + seconds
-        while time.time() < end:
+        # Monotonic: the pan stop waits on this, and a wall clock set back by
+        # ten seconds made the camera turn for eleven.
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
             if self.poll(100) is None:
                 time.sleep(0.02)
 
