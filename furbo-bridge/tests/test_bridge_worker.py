@@ -1523,3 +1523,36 @@ def test_a_refused_stop_at_the_start_of_a_session_is_logged_not_fatal(
     )
     assert isinstance(fb.P2PWorker(args, "DEV")._ensure(), Refusing)
     assert "could not stop Kitchen at the start of a session" in caplog.text
+
+
+# --- review of 1.3.24: the pan position belongs to its session ---------------
+
+
+def test_a_reconnect_for_video_forgets_the_old_pan_position(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Opening video on a dead session reconnects. The new session has not
+    reported a position, so the old one must not be served as current; the
+    camera's settings are kept."""
+    monkeypatch.setattr(fb.asyncio, "run", lambda coro: coro)
+    monkeypatch.setattr(fb.fp, "fetch_p2p_credentials", lambda _d: dict(_CREDS, proto="v3"))
+    monkeypatch.setattr(fb.fp, "FurboP2P", _ConnectingP2P)
+    monkeypatch.setattr(fb.time, "sleep", lambda _s: None)
+    monkeypatch.setattr(fb, "STREAM_RESTART_SETTLE", 0)
+    args = argparse.Namespace(
+        device=None, lib=None, region="us", tutk_log=False, tcp_relay=False, timeout=10
+    )
+    worker = fb.P2PWorker(args, "DEV")
+    old = FakeP2P()
+    old.alive = lambda: False  # type: ignore[method-assign]
+    worker._p2p = old
+    worker.state = {"camera_on": True, "pan_position": 1060}
+    worker.last_full_refresh = fb.time.monotonic()
+
+    worker.open_stream("720p")
+    assert worker._p2p is not old
+    assert worker.state == {"camera_on": True}
+
+    # The next poll is a light one, which merges over the cache.
+    worker.refresh()
+    assert "pan_position" not in worker.state

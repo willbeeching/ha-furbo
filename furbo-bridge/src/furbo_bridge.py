@@ -645,6 +645,10 @@ class P2PWorker:
             with contextlib.suppress(Exception):
                 self._p2p.close()
             self._p2p = None
+        # Settings outlive a session; the pan position does not. A new session
+        # knows it only once the camera pans, and a light refresh merges over
+        # this cache, so the old value would otherwise be served as current.
+        self.state.pop("pan_position", None)
 
     @property
     def connected(self) -> bool:

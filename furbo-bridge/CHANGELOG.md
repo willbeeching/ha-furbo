@@ -9,7 +9,8 @@ that ships to users gets an entry here.
   it has panned to each time it starts and stops moving. The bridge now keeps
   the last report and includes it in its status as `pan_position`, for the
   integration's new Pan position sensor. The number is in the camera's own
-  units, which differ by model.
+  units, which differ by model. It's cleared when the bridge reconnects to the
+  camera, so an old position is never shown as current.
 
 ## 1.3.23
 
