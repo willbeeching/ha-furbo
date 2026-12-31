@@ -13,7 +13,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import FurboConfigEntry
-from .const import PAN_SECONDS_MAX, PAN_SECONDS_MIN
+from .const import PAN_SECONDS_IGNORED, PAN_SECONDS_MAX, PAN_SECONDS_MIN
 from .coordinator import FurboBridgeCoordinator
 from .entity import FurboBridgeEntity
 
@@ -29,8 +29,24 @@ async def async_setup_entry(
     """Set up the volume and pan step time entities per configured bridge."""
     bridges = entry.runtime_data.bridges.values()
     entities: list[NumberEntity] = [FurboVolumeNumber(bridge) for bridge in bridges]
-    entities.extend(FurboPanSecondsNumber(bridge) for bridge in bridges)
+    # Not on a camera that ignores it: a setting that does nothing misleads.
+    entities.extend(
+        FurboPanSecondsNumber(bridge)
+        for bridge in bridges
+        if _product(bridge) not in PAN_SECONDS_IGNORED
+    )
     async_add_entities(entities)
+
+
+def _product(bridge: FurboBridgeCoordinator) -> str | None:
+    """Return the camera's product code, from the cloud's device list.
+
+    A bridge exists only for a camera on that list, so the lookup holds.
+    """
+    product: str | None = bridge.cloud.data.devices[bridge.device_id].info.get(
+        "ProductId"
+    )
+    return product
 
 
 class FurboVolumeNumber(FurboBridgeEntity, NumberEntity):

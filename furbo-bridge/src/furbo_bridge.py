@@ -912,9 +912,9 @@ class P2PWorker:
             def settle() -> None:
                 # The reply is read inside the wait, not before it: once the
                 # step is accepted the stop is owed, even if reading fails.
-                # Capped at the wait itself, or a short one would last the
-                # whole second of the read.
-                p2p.drain(min(1.0, settle_for))
+                # Capped at what is left of the wait, counted from the step,
+                # or a short one would last the whole second of the read.
+                p2p.drain(min(1.0, max(0.0, settle_for - (time.monotonic() - started))))
                 time.sleep(max(0.0, settle_for - (time.monotonic() - started)))
 
             self._wait_then_stop(p2p, settle)

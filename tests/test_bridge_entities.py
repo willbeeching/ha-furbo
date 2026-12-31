@@ -648,3 +648,20 @@ async def test_pan_step_time_survives_a_restart(
     )
     await setup_integration(hass, mock_config_entry, BRIDGE_OPTIONS)
     assert hass.states.get(entity_id).state == expected
+
+
+async def test_no_pan_step_time_on_a_camera_that_ignores_it(
+    hass: HomeAssistant,
+    mock_client: AsyncMock,
+    mock_bridge: AsyncMock,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """A camera that ignores the pan step time is not offered it.
+
+    The Furbo Mini Cat's pan is timed by the bridge. Its pan buttons stay.
+    """
+    mock_client.get_devices.return_value = [dict(c.DEVICE, ProductId="MC0030")]
+    await setup_integration(hass, mock_config_entry, BRIDGE_OPTIONS)
+    assert hass.states.get("number.test_camera_pan_step_time") is None
+    assert hass.states.get("number.test_camera_speaker_volume") is not None
+    assert hass.states.get("button.test_camera_pan_left") is not None

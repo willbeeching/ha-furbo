@@ -314,7 +314,10 @@ def test_a_shorter_time_brings_the_stop_sooner(monkeypatch: pytest.MonkeyPatch) 
     monkeypatch.setattr(fb.time, "sleep", waited.append)
     worker.pan("left", 60, 0.5)
     assert [p[1] for p in _pans(fake)] == [60, 0], "the step, then the stop"
-    assert drained == [0.5]
+    # What is left of the half second once the step is sent.
+    assert len(drained) == 1
+    assert 0.0 <= drained[0] <= 0.5
+    assert drained[0] == pytest.approx(0.5, abs=0.05)
     assert len(waited) == 1
     assert 0.0 <= waited[0] <= 0.5
 
@@ -1568,6 +1571,11 @@ def test_a_reconnect_for_video_forgets_the_old_pan_position(
     assert worker._p2p is not old
     assert worker.state == {"camera_on": True}
 
-    # The next poll is a light one, which merges over the cache.
+    # A reconnect makes the next poll a full sweep, which replaces the cache.
+    # A light poll merges over it instead, so check that path too: it is the
+    # one that would bring an old position back.
+    new = worker._p2p
+    worker.last_full_refresh = fb.time.monotonic()
     worker.refresh()
+    assert new.query_calls == 0, "this must be the light poll"
     assert "pan_position" not in worker.state

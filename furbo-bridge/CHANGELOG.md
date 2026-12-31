@@ -16,6 +16,9 @@ that ships to users gets an entry here.
   step. Without it the stop still comes after one second. A shorter time gives
   a finer step on a camera that keeps turning, such as the FB0035. The Furbo
   Mini Cat (MC0030) keeps its own timed pan and ignores it.
+- **Short waits end on time.** Waiting for a camera's replies could run up to
+  a tenth of a second past its end, so a 0.5 s pan stop came at 0.6 s, the
+  same as 0.6 s. Each wait now ends at its deadline.
 
 ## 1.3.23
 

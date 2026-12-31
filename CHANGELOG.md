@@ -21,7 +21,8 @@ numbers: the two are released independently and their numbers do not line up.
   itself, such as some Furbo 360s, a time shorter than that step cuts it
   short. It's under the camera's configuration entities, is kept across
   restarts, and needs Furbo Bridge 1.3.24 or later (an older bridge ignores
-  it).
+  it). The Furbo Mini Cat (MC0030) doesn't get it, because the bridge times
+  its pan itself.
 
 ## 1.8.4
 

@@ -50,6 +50,9 @@ PAN_DEGREES: Final = 60
 PAN_SECONDS_DEFAULT: Final = 1.0
 PAN_SECONDS_MIN: Final = 0.2
 PAN_SECONDS_MAX: Final = 2.0
+# Cameras whose pan the bridge times itself and which ignore the time above:
+# the Furbo Mini Cat runs at a speed until the bridge stops it (#9).
+PAN_SECONDS_IGNORED: Final = frozenset({"MC0030"})
 
 DEFAULT_SCAN_INTERVAL: Final = timedelta(minutes=5)
 MIN_SCAN_INTERVAL_SECONDS: Final = 60

@@ -796,3 +796,28 @@ def test_a_reply_wait_ends_on_time_when_the_clock_is_set_back(
     started = clocks.mono
     assert session.await_reply(0x1234, 1.0) is False
     assert clocks.mono - started == pytest.approx(1.0, abs=0.2)
+
+
+# --- review of 1.3.24: a wait ends at its deadline, not a poll later ----------
+
+
+@pytest.mark.parametrize("seconds", [0.2, 0.4, 0.5, 0.6, 1.0])
+def test_drain_keeps_to_its_deadline(monkeypatch: pytest.MonkeyPatch, seconds: float) -> None:
+    """A silent camera makes each poll wait its full timeout. Polls and pauses
+    that ignored the deadline ran 0.5 s to 0.6 s, so two settings a tenth
+    apart moved the camera the same (#32 review)."""
+    now = [100.0]
+    monkeypatch.setattr(fp.time, "monotonic", lambda: now[0])
+
+    def pause(s: float) -> None:
+        now[0] += s
+
+    monkeypatch.setattr(fp.time, "sleep", pause)
+    session = object.__new__(fp.FurboP2P)
+
+    def silent(timeout_ms: int = 10) -> None:
+        now[0] += timeout_ms / 1000
+
+    session.poll = silent
+    session.drain(seconds)
+    assert now[0] - 100.0 == pytest.approx(seconds, abs=0.002)

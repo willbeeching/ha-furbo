@@ -1418,10 +1418,12 @@ class FurboP2P:
     def drain(self, seconds: float) -> None:
         # Monotonic: the pan stop waits on this, and a wall clock set back by
         # ten seconds made the camera turn for eleven.
+        # Each poll and pause is cut to what is left, so the wait ends on
+        # time: a short pan stop waits on this (#32 review).
         end = time.monotonic() + seconds
-        while time.monotonic() < end:
-            if self.poll(100) is None:
-                time.sleep(0.02)
+        while (left := end - time.monotonic()) > 0:
+            if self.poll(max(1, min(100, int(left * 1000)))) is None:
+                time.sleep(max(0.0, min(0.02, end - time.monotonic())))
 
     # --- video ---
 
