@@ -351,6 +351,28 @@ def test_video_opcodes_are_named() -> None:
     assert p2p._name(0xDEAD) == "0xdead"
 
 
+@pytest.mark.parametrize(
+    ("payload", "moving", "position"),
+    [
+        # From the #32 log: an FB0035 starting from its centre, then settled
+        # at its right and left end stops.
+        (bytes.fromhex("01a2ffffff"), True, -94),
+        (bytes.fromhex("0224040000"), False, 1060),
+        (bytes.fromhex("02dcfbffff"), False, -1060),
+    ],
+)
+def test_the_cameras_pan_report_is_decoded(payload: bytes, moving: bool, position: int) -> None:
+    d = _decoder()
+    d.decode(fp.CMD3["NOTIFY_PAN"], payload)
+    assert d.state["pan"] == {"moving": moving, "position": position}
+
+
+def test_a_short_pan_report_is_ignored() -> None:
+    d = _decoder()
+    d.decode(fp.CMD3["NOTIFY_PAN"], b"\x02\x24")
+    assert "pan" not in d.state
+
+
 def test_av_status_notification_is_kept_whole() -> None:
     """The camera's video status is the only word on why it sends nothing.
 

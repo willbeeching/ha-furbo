@@ -158,6 +158,17 @@ BRIDGE_SENSORS: tuple[FurboBridgeSensorDescription, ...] = (
         options=list(SNACK_MODES),
         value_fn=lambda state: state.snack_call,
     ),
+    # Where the camera last said it had panned to, in its own units: about
+    # -1060 to +1060 on an FB0035, -668 to +668 on an MC0030. The camera
+    # reports it only when it moves, so it is unknown until the first pan
+    # after the bridge connects, and it updates at the next poll.
+    FurboBridgeSensorDescription(
+        key="pan_position",
+        translation_key="pan_position",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda state: state.pan_position,
+    ),
 )
 
 

@@ -46,6 +46,8 @@ pet-activity data from your Furbo account.
   takes away the one competing connection we know of, not every reason a
   session can drop
 - **Treat toss sound** shown read-only (the app picks presets by sound file)
+- **Pan position**, read-only, in the camera's own units (needs Furbo Bridge
+  1.3.24 or later; unknown until the camera first pans)
 
 ## Requirements
 

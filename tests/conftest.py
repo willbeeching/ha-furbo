@@ -85,6 +85,7 @@ BRIDGE_STATE = BridgeState(
     schedule_enabled=False,
     calm_enabled=True,
     firmware="108",
+    pan_position=-94,
 )
 
 

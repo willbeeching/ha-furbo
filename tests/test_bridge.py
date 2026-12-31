@@ -46,6 +46,7 @@ FULL_STATUS: dict[str, Any] = {
         "schedule_enabled": False,
         "calm_enabled": True,
         "firmware": "108",
+        "pan_position": -94,
     },
 }
 
@@ -72,6 +73,7 @@ def test_parse_state_full() -> None:
         schedule_enabled=False,
         calm_enabled=True,
         firmware="108",
+        pan_position=-94,
     )
 
 
@@ -89,10 +91,12 @@ def test_parse_state_drops_malformed_fields() -> None:
                 "auto_tracking": None,
                 "auto_zoom": "true",
                 "firmware": "",
+                "pan_position": "left",
             },
         }
     )
     assert state == BridgeState(connected=False)
+    assert parse_state({"state": {"pan_position": True}}).pan_position is None
     assert parse_state({"connected": True}) == BridgeState(connected=True)
     assert parse_state({"state": {"volume": True}}).volume is None
 

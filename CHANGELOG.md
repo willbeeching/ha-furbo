@@ -6,6 +6,15 @@ here. The Furbo Bridge add-on has its own at
 [`furbo-bridge/CHANGELOG.md`](furbo-bridge/CHANGELOG.md) and its own version
 numbers: the two are released independently and their numbers do not line up.
 
+## 1.8.5
+
+- **New Pan position sensor (#32).** Shows where the camera last said it had
+  panned to, as a number in the camera's own units: about -1060 to +1060 on
+  an FB0035, for example. It needs Furbo Bridge 1.3.24 or later. The camera
+  reports its position only when it moves, so the sensor is unknown until the
+  first pan after the bridge connects, and it updates at the next poll rather
+  than live. It's under the camera's diagnostic entities.
+
 ## 1.8.4
 
 - **No more deprecation warning about the camera's device link.** Home

@@ -3,6 +3,14 @@
 Home Assistant shows this file when an update is available, so every version
 that ships to users gets an entry here.
 
+## 1.3.24
+
+- **The camera's pan position is passed on (#32).** The camera reports where
+  it has panned to each time it starts and stops moving. The bridge now keeps
+  the last report and includes it in its status as `pan_position`, for the
+  integration's new Pan position sensor. The number is in the camera's own
+  units, which differ by model.
+
 ## 1.3.23
 
 - **Every camera's pan now stops after one step (#32).** Some cameras keep

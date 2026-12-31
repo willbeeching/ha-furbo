@@ -72,6 +72,7 @@ class BridgeState:
     schedule_enabled: bool | None = None
     calm_enabled: bool | None = None
     firmware: str | None = None
+    pan_position: int | None = None
 
 
 def _bool(value: Any) -> bool | None:
@@ -97,6 +98,10 @@ def parse_state(data: Any) -> BridgeState:
     ):
         volume = None
     firmware = state.get("firmware")
+    # bool is an int in Python; a true/false here is not a position.
+    pan_position = state.get("pan_position")
+    if not isinstance(pan_position, int) or isinstance(pan_position, bool):
+        pan_position = None
     device = data.get("device", {})
     device_id = device.get("device_id") if isinstance(device, dict) else None
     return BridgeState(
@@ -116,6 +121,7 @@ def parse_state(data: Any) -> BridgeState:
         schedule_enabled=_bool(state.get("schedule_enabled")),
         calm_enabled=_bool(state.get("calm_enabled")),
         firmware=firmware if isinstance(firmware, str) and firmware else None,
+        pan_position=pan_position,
     )
 
 

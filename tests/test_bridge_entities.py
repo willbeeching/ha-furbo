@@ -55,6 +55,7 @@ ENTITIES = (
     "select.test_camera_treat_size",
     "select.test_camera_video_quality",
     "sensor.test_camera_treat_toss_sound",
+    "sensor.test_camera_pan_position",
 )
 
 
@@ -104,6 +105,7 @@ async def test_bridge_entities_reflect_state(
     assert hass.states.get("select.test_camera_treat_size").state == "large"
     assert hass.states.get("select.test_camera_video_quality").state == "1080p"
     assert hass.states.get("sensor.test_camera_treat_toss_sound").state == "default"
+    assert hass.states.get("sensor.test_camera_pan_position").state == "-94"
     for entity_id in ENTITIES:
         state = hass.states.get(entity_id)
         assert state is not None, entity_id

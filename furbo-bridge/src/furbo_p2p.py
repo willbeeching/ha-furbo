@@ -1253,6 +1253,16 @@ class FurboP2P:
             s["av_status"] = status
             log(f"camera av status: {status}")
             return
+        elif opcode == CMD3["NOTIFY_PAN"] and len(data) >= 5:
+            # The camera's own report of its pan, sent as it starts and as it
+            # stops: a state byte, 1 while turning and 2 once stopped, then
+            # its position as a signed little-endian int32. Read this way on
+            # an MC0030 (#9) and an FB0035 (#32). The scale is the camera's
+            # own and differs by model: about +-668 and +-1060 at the ends.
+            s["pan"] = {
+                "moving": data[0] == 1,
+                "position": struct.unpack_from("<i", data, 1)[0],
+            }
         elif opcode == 0x40001 and len(data) >= 3:
             req = data[1] | (data[2] << 8)
             s.setdefault("rejected", []).append({"opcode": req, "status": data[0]})

@@ -280,6 +280,11 @@ def normalise_state(raw: dict[str, Any]) -> dict[str, Any]:
     calm = raw.get("auto_calm")
     if isinstance(calm, dict) and calm.get("enable") is not None:
         out["calm_enabled"] = bool(calm.get("enable"))
+    pan = raw.get("pan")
+    if isinstance(pan, dict) and isinstance(pan.get("position"), int):
+        # The last position the camera reported. Unknown until it first
+        # pans in a session, as it reports only when it moves.
+        out["pan_position"] = pan["position"]
     return out
 
 

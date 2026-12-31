@@ -43,6 +43,12 @@ def test_normalise_state_maps_nested_shapes() -> None:
     assert out["calm_enabled"] is True
 
 
+def test_normalise_state_gives_the_last_pan_position() -> None:
+    assert fb.normalise_state({"pan": {"moving": False, "position": -94}}) == {"pan_position": -94}
+    assert "pan_position" not in fb.normalise_state({"pan": {"position": "left"}})
+    assert "pan_position" not in fb.normalise_state({"pan": None})
+
+
 def test_normalise_state_ignores_unknown_and_missing() -> None:
     assert fb.normalise_state({}) == {}
     # An out-of-range enum value is dropped, not passed through.

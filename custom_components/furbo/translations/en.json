@@ -238,6 +238,9 @@
       },
       "diary_days": {
         "name": "Doggie Diary days"
+      },
+      "pan_position": {
+        "name": "Pan position"
       }
     },
     "number": {
