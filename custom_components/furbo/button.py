@@ -8,12 +8,13 @@ import logging
 
 from homeassistant.components.button import ButtonEntity, ButtonEntityDescription
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import FurboConfigEntry
 from .api import FurboError
-from .const import PAN_DEGREES
+from .const import DOMAIN, PAN_DEGREES, PAN_PRODUCTS
 from .coordinator import FurboBridgeCoordinator, FurboCoordinator
 from .diary import DiaryError, async_save, diary_folder, missing
 from .entity import FurboAccountEntity, FurboBridgeEntity
@@ -31,12 +32,15 @@ class FurboButtonDescription(ButtonEntityDescription):
     """Describes a one-shot camera action served by the bridge."""
 
     press_fn: Callable[[FurboBridgeCoordinator], Awaitable[None]]
+    # Whether this camera has the action at all, by its product code.
+    exists_fn: Callable[[str | None], bool] = lambda _product: True
 
 
 BUTTONS: tuple[FurboButtonDescription, ...] = (
     FurboButtonDescription(
         key="pan_left",
         translation_key="pan_left",
+        exists_fn=lambda product: product in PAN_PRODUCTS,
         press_fn=lambda bridge: bridge.client.async_pan(
             "left", PAN_DEGREES, bridge.pan_seconds
         ),
@@ -44,6 +48,7 @@ BUTTONS: tuple[FurboButtonDescription, ...] = (
     FurboButtonDescription(
         key="pan_right",
         translation_key="pan_right",
+        exists_fn=lambda product: product in PAN_PRODUCTS,
         press_fn=lambda bridge: bridge.client.async_pan(
             "right", PAN_DEGREES, bridge.pan_seconds
         ),
@@ -67,11 +72,19 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up the camera action buttons, and the account's diary download."""
-    entities: list[ButtonEntity] = [
-        FurboButton(bridge, description)
-        for bridge in entry.runtime_data.bridges.values()
-        for description in BUTTONS
-    ]
+    registry = er.async_get(hass)
+    entities: list[ButtonEntity] = []
+    for bridge in entry.runtime_data.bridges.values():
+        for description in BUTTONS:
+            if description.exists_fn(bridge.product):
+                entities.append(FurboButton(bridge, description))
+                continue
+            # Before 1.8.6 every camera had pan buttons, and the bridge refused
+            # them on one that cannot pan. Drop the old entry, not leave it
+            # behind as unavailable.
+            unique_id = f"{bridge.device_id}_{description.key}"
+            if entity_id := registry.async_get_entity_id("button", DOMAIN, unique_id):
+                registry.async_remove(entity_id)
     entities.append(FurboDiaryButton(entry.runtime_data.coordinator))
     async_add_entities(entities)
 

@@ -11,6 +11,7 @@ from homeassistant.components.camera import async_get_stream_source
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, State
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
 import pytest
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
@@ -24,6 +25,7 @@ from custom_components.furbo.const import (
     CONF_BRIDGE_TOKEN,
     CONF_BRIDGE_URL,
     CONF_BRIDGES,
+    DOMAIN,
 )
 from custom_components.furbo.discovery import DiscoveredBridge, rtsp_password
 
@@ -685,3 +687,40 @@ async def test_pan_entities_only_where_the_camera_can_pan(
     assert (has("number.test_camera_pan_step_time") is not None) is pan_time
     assert has("number.test_camera_speaker_volume") is not None
     assert has("sensor.test_camera_treat_toss_sound") is not None
+
+
+@pytest.mark.parametrize("product", ["FB001", "FB002", "FB0025", "MC0010", "ZZ0099"])
+async def test_no_pan_buttons_on_a_camera_that_cannot_pan(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    mock_client: AsyncMock,
+    mock_bridge: AsyncMock,
+    mock_config_entry: MockConfigEntry,
+    product: str,
+) -> None:
+    """A camera the bridge will not pan gets no pan buttons.
+
+    The entries an older version made are removed, not left unavailable.
+    """
+    mock_config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(mock_config_entry, options=BRIDGE_OPTIONS)
+    device_id = str(c.DEVICE["Id"])
+    for key in ("pan_left", "pan_right"):
+        entity_registry.async_get_or_create(
+            "button",
+            DOMAIN,
+            f"{device_id}_{key}",
+            config_entry=mock_config_entry,
+            suggested_object_id=f"test_camera_{key}",
+        )
+    mock_client.get_devices.return_value = [dict(c.DEVICE, ProductId=product)]
+    await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+    for key in ("pan_left", "pan_right"):
+        assert hass.states.get(f"button.test_camera_{key}") is None
+        assert (
+            entity_registry.async_get_entity_id("button", DOMAIN, f"{device_id}_{key}")
+            is None
+        )
+    assert hass.states.get("button.test_camera_toss_treat") is not None
+    assert hass.states.get("button.test_camera_play_treat_sound") is not None

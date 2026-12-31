@@ -6,6 +6,15 @@ here. The Furbo Bridge add-on has its own at
 [`furbo-bridge/CHANGELOG.md`](furbo-bridge/CHANGELOG.md) and its own version
 numbers: the two are released independently and their numbers do not line up.
 
+## 1.8.6
+
+- **No pan buttons on cameras that can't pan.** Older cameras (FB001,
+  FB002, FB0025 and the Furbo Mini, MC0010) had Pan left and Pan right
+  buttons that always failed, because the bridge can't pan them. They're
+  gone from those cameras now, and the old entries are removed rather than
+  left showing as unavailable. Every other button, and every camera that
+  can pan, is unchanged.
+
 ## 1.8.5
 
 - **New Pan position sensor (#32).** Shows where the camera last said it had
