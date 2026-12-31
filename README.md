@@ -49,7 +49,8 @@ pet-activity data from your Furbo account.
   session can drop
 - **Treat toss sound** shown read-only (the app picks presets by sound file)
 - **Pan position**, read-only, in the camera's own units (needs Furbo Bridge
-  1.3.24 or later; unknown until the camera first pans)
+  1.3.24 or later; unknown until the camera first pans; not on older cameras
+  that can't pan)
 
 ## Requirements
 

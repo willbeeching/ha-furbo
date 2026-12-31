@@ -18,6 +18,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import FurboConfigEntry
 from .bridge import SNACK_MODES, BridgeState
+from .const import PAN_PRODUCTS
 from .coordinator import (
     FurboBridgeCoordinator,
     FurboCoordinator,
@@ -54,6 +55,8 @@ class FurboBridgeSensorDescription(SensorEntityDescription):
     """Describes a read-only camera value served by the bridge."""
 
     value_fn: Callable[[BridgeState], Any]
+    # Whether this camera has the value at all, by its product code.
+    exists_fn: Callable[[str | None], bool] = lambda _product: True
 
 
 def _subscription_days(device: FurboDeviceData) -> int | None:
@@ -165,6 +168,7 @@ BRIDGE_SENSORS: tuple[FurboBridgeSensorDescription, ...] = (
     FurboBridgeSensorDescription(
         key="pan_position",
         translation_key="pan_position",
+        exists_fn=lambda product: product in PAN_PRODUCTS,
         entity_category=EntityCategory.DIAGNOSTIC,
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda state: state.pan_position,
@@ -193,6 +197,7 @@ async def async_setup_entry(
         FurboBridgeSensor(bridge, description)
         for bridge in entry.runtime_data.bridges.values()
         for description in BRIDGE_SENSORS
+        if description.exists_fn(bridge.product)
     )
     async_add_entities(entities)
 

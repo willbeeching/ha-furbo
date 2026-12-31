@@ -13,7 +13,9 @@ numbers: the two are released independently and their numbers do not line up.
   an FB0035, for example. It needs Furbo Bridge 1.3.24 or later. The camera
   reports its position only when it moves, so the sensor is unknown until the
   first pan after the bridge connects, and it updates at the next poll rather
-  than live. It's under the camera's diagnostic entities.
+  than live. It's under the camera's diagnostic entities. Older cameras
+  that can't pan (FB001, FB002, FB0025 and the Furbo Mini, MC0010) don't
+  get it.
 - **New Pan step time setting, per camera (#32).** How long one press of Pan
   left or right turns the camera before it's told to stop, from 0.2 to 2
   seconds, 1 by default. A shorter time gives a finer step on cameras that
@@ -22,7 +24,7 @@ numbers: the two are released independently and their numbers do not line up.
   short. It's under the camera's configuration entities, is kept across
   restarts, and needs Furbo Bridge 1.3.24 or later (an older bridge ignores
   it). The Furbo Mini Cat (MC0030) doesn't get it, because the bridge times
-  its pan itself.
+  its pan itself, and nor do the older cameras that can't pan.
 
 ## 1.8.4
 

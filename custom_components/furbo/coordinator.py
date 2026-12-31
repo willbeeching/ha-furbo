@@ -528,6 +528,17 @@ class FurboBridgeCoordinator(DataUpdateCoordinator[BridgeState]):
         # Set by the camera's Pan step time entity, which restores it.
         self.pan_seconds = PAN_SECONDS_DEFAULT
 
+    @property
+    def product(self) -> str | None:
+        """Return the camera's product code, from the cloud's device list.
+
+        A bridge exists only for a camera on that list, so the lookup holds.
+        """
+        product: str | None = self.cloud.data.devices[self.device_id].info.get(
+            "ProductId"
+        )
+        return product
+
     async def _async_update_data(self) -> BridgeState:
         """Fetch the bridge's cached camera state, verifying its identity."""
         try:

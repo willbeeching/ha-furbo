@@ -650,18 +650,38 @@ async def test_pan_step_time_survives_a_restart(
     assert hass.states.get(entity_id).state == expected
 
 
-async def test_no_pan_step_time_on_a_camera_that_ignores_it(
+@pytest.mark.parametrize(
+    ("product", "position", "pan_time"),
+    [
+        ("FB0035", True, True),
+        # The bridge times the Mini Cat's pan itself; its position still counts.
+        ("MC0030", True, False),
+        # Legacy cameras: the bridge refuses to pan them at all.
+        ("FB001", False, False),
+        ("FB002", False, False),
+        ("FB0025", False, False),
+        ("MC0010", False, False),
+        # A product the bridge does not know, which it also treats as legacy.
+        ("ZZ0099", False, False),
+    ],
+)
+async def test_pan_entities_only_where_the_camera_can_pan(
     hass: HomeAssistant,
     mock_client: AsyncMock,
     mock_bridge: AsyncMock,
     mock_config_entry: MockConfigEntry,
+    product: str,
+    position: bool,
+    pan_time: bool,
 ) -> None:
-    """A camera that ignores the pan step time is not offered it.
+    """A setting or reading that cannot do anything on a camera is not offered.
 
-    The Furbo Mini Cat's pan is timed by the bridge. Its pan buttons stay.
+    The other bridge entities stay either way.
     """
-    mock_client.get_devices.return_value = [dict(c.DEVICE, ProductId="MC0030")]
+    mock_client.get_devices.return_value = [dict(c.DEVICE, ProductId=product)]
     await setup_integration(hass, mock_config_entry, BRIDGE_OPTIONS)
-    assert hass.states.get("number.test_camera_pan_step_time") is None
-    assert hass.states.get("number.test_camera_speaker_volume") is not None
-    assert hass.states.get("button.test_camera_pan_left") is not None
+    has = hass.states.get
+    assert (has("sensor.test_camera_pan_position") is not None) is position
+    assert (has("number.test_camera_pan_step_time") is not None) is pan_time
+    assert has("number.test_camera_speaker_volume") is not None
+    assert has("sensor.test_camera_treat_toss_sound") is not None

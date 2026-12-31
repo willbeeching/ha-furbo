@@ -50,6 +50,13 @@ PAN_DEGREES: Final = 60
 PAN_SECONDS_DEFAULT: Final = 1.0
 PAN_SECONDS_MIN: Final = 0.2
 PAN_SECONDS_MAX: Final = 2.0
+# Cameras the bridge can pan: the ones on the current P2P protocol. The same
+# list as the bridge's PROTO_BY_PRODUCT, taken from the app. The bridge treats
+# any other product as legacy (FB001, FB002, FB0025, MC0010, or one it does
+# not know) and refuses to pan it, so those get no pan position or pan time.
+PAN_PRODUCTS: Final = frozenset(
+    {"FB0030", "FB0035", "FBC0030", "FBC0035", "MC0020", "MC0030"}
+)
 # Cameras whose pan the bridge times itself and which ignore the time above:
 # the Furbo Mini Cat runs at a speed until the bridge stops it (#9).
 PAN_SECONDS_IGNORED: Final = frozenset({"MC0030"})
