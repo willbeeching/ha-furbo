@@ -3,6 +3,16 @@
 Home Assistant shows this file when an update is available, so every version
 that ships to users gets an entry here.
 
+## 1.3.23
+
+- **Every camera's pan now stops after one step (#32).** Some cameras keep
+  turning to the end stop when told to pan: some Furbo 360 (FB0030) units,
+  the FBC0035 and now the FB0035. Each model had been added to a list only
+  after someone's camera would not stop. Now every camera gets the stop one
+  second after its step, except the Furbo Mini Cat (MC0030), which has its own
+  timed pan. A camera that stops by itself is unaffected; one that does not
+  moves for about a second instead of running to the end.
+
 ## 1.3.22
 
 - **Video starts faster on legacy cameras (#29).** Before starting video,

@@ -196,12 +196,14 @@ def test_a_command_the_camera_refuses_is_reported(
 
 def test_a_command_the_camera_accepts_stays_quiet(monkeypatch: pytest.MonkeyPatch) -> None:
     """Only a refusal is an error. A zero is the SDK saying it went."""
+    monkeypatch.setattr(fb.time, "sleep", lambda _s: None)
     fake = FakeP2P()
     worker = _worker_with(monkeypatch, fake)
     worker.pan("left", 60)
     worker.toss()
     worker.treat_sound()
-    assert len(fake.sends) == 3
+    # The pan is two packets, the step and the stop after it.
+    assert len(fake.sends) == 4
 
 
 # --- a camera that does not stop by itself ----------------------------------
@@ -209,9 +211,10 @@ def test_a_command_the_camera_accepts_stays_quiet(monkeypatch: pytest.MonkeyPatc
 # Measured on two MC0030 units and reported on #9: the PAN value is a speed,
 # not a step, and with no stop packet the motor runs to the mechanical end. At
 # the 60 the integration's button sends that is a full sweep in about four and
-# a half seconds, every press. FB0030 units differ: some take a bounded step,
-# some run on like an MC0030, and nothing the cloud reports tells them apart,
-# so an FB0030 keeps its step and gets a stop once a step would have finished.
+# a half seconds, every press. Other cameras differ even within a model: some
+# FB0030 units take a bounded step and some run on, and the FBC0035 and FB0035
+# run on too. So every other V3 camera keeps its step and gets a stop once a
+# step would have finished.
 
 
 def _panner(monkeypatch: pytest.MonkeyPatch, product: str) -> tuple[Any, Any]:
@@ -281,7 +284,7 @@ def test_the_hold_follows_the_distance_asked_for(
     assert waited[0] <= fb.PAN_MAX_HOLD
 
 
-@pytest.mark.parametrize("product", ["FB0030", "FBC0035"])
+@pytest.mark.parametrize("product", ["FB0030", "FBC0035", "FB0035", "FB0099"])
 def test_an_fb0030_keeps_its_step_and_is_stopped_after_it(
     monkeypatch: pytest.MonkeyPatch, product: str
 ) -> None:
@@ -325,14 +328,18 @@ def test_a_refused_fb0030_step_is_not_followed_by_a_stop(
     assert len(_pans(fake)) == 1, "nothing moved, so nothing to stop"
 
 
-def test_a_camera_nobody_has_measured_keeps_one_packet(
+def test_a_camera_nobody_has_measured_gets_the_stop_too(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A model outside both lists keeps the single packet it has always had."""
+    """The stop is the default, not a list of models: a model nobody has tried
+    gets the behaviour that is safe whether it stops by itself or not (#32)."""
     fake, worker = _panner(monkeypatch, "FB0099")
     worker.pan("right", 60)
     pans = _pans(fake)
-    assert pans == [bytes([fp.PAN_DIR["right"], 60, 0, 0, 0, 0])]
+    assert pans == [
+        bytes([fp.PAN_DIR["right"], 60, 0, 0, 0, 0]),
+        bytes([fp.PAN_DIR["left"], 0, 0, 0, 0, 0]),
+    ]
 
 
 def test_refresh_normalises_state(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1419,19 +1426,27 @@ def test_another_camera_s_restart_keeps_the_time_already_waited(
 
 
 @pytest.mark.parametrize(
-    ("product", "stopped"),
-    [("MC0030", True), ("FB0030", True), ("FBC0035", True), ("FB0099", False)],
+    ("product", "proto", "stopped"),
+    [
+        ("MC0030", "v3", True),
+        ("FB0030", "v3", True),
+        ("FB0035", "v3", True),
+        ("FB0099", "v3", True),
+        ("FB002", "v2", False),
+    ],
 )
 def test_a_new_session_stops_a_camera_that_may_still_be_turning(
-    monkeypatch: pytest.MonkeyPatch, product: str, stopped: bool
+    monkeypatch: pytest.MonkeyPatch, product: str, proto: str, stopped: bool
 ) -> None:
     """A run that died between a pan and its stop leaves the motor going.
 
-    For a camera that can run on, the first thing a new session sends is the
-    stop. A model nobody has measured is sent nothing it never got before.
+    So the first thing a new session sends a V3 camera is the stop. A legacy
+    camera has no V3 pan to stop and is sent nothing.
     """
     monkeypatch.setattr(fb.asyncio, "run", lambda coro: coro)
-    monkeypatch.setattr(fb.fp, "fetch_p2p_credentials", lambda _d: dict(_CREDS, product=product))
+    monkeypatch.setattr(
+        fb.fp, "fetch_p2p_credentials", lambda _d: dict(_CREDS, product=product, proto=proto)
+    )
     monkeypatch.setattr(fb.fp, "FurboP2P", _ConnectingP2P)
     args = argparse.Namespace(
         device=None, lib=None, region="us", tutk_log=False, tcp_relay=False, timeout=10
@@ -1501,7 +1516,7 @@ def test_a_refused_stop_at_the_start_of_a_session_is_logged_not_fatal(
             return -20015
 
     monkeypatch.setattr(fb.asyncio, "run", lambda coro: coro)
-    monkeypatch.setattr(fb.fp, "fetch_p2p_credentials", lambda _d: dict(_CREDS))
+    monkeypatch.setattr(fb.fp, "fetch_p2p_credentials", lambda _d: dict(_CREDS, proto="v3"))
     monkeypatch.setattr(fb.fp, "FurboP2P", Refusing)
     args = argparse.Namespace(
         device=None, lib=None, region="us", tutk_log=False, tcp_relay=False, timeout=10

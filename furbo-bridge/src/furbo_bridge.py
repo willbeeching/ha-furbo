@@ -112,10 +112,8 @@ AUDIO_RETRY_AFTER_NO = 600.0
 # Cameras whose PAN value is a speed rather than a step, so the motor runs
 # until it is told to stop or reaches its mechanical end. Measured on two
 # MC0030 units and reported on #9, where without a stop packet the camera ran
-# for 22, 27 and over 61 seconds and only ever halted at the end stop. An
-# FB0030 is handled by PAN_STOP_AFTER_STEP below. No other model is listed,
-# because no other model has been measured; a camera we have not seen keeps the
-# behaviour it has today.
+# for 22, 27 and over 61 seconds and only ever halted at the end stop. Every
+# other V3 camera gets its step and then a stop; see PAN_STEP_SETTLE.
 PAN_NEEDS_STOP = frozenset({"MC0030"})
 # The speed to ask for on those cameras. Their own report gives roughly
 # value x 4.85 position units per second, symmetric in both directions, so
@@ -128,16 +126,16 @@ PAN_UNITS_PER_SPEED = 4.85
 # as an int32 spanning -668..+668, so the whole sweep is 1336 units and three
 # seconds at the speed above covers less than a quarter of it.
 PAN_MAX_HOLD = 3.0
-# FB0030 units do not all pan alike (#9). On one, a press is a bounded step of
-# a few degrees that stops on its own. On another, with the same firmware,
-# library version and feature sets, the value acts as a speed and the camera
-# runs to its end stop, about 13.5 seconds at the 60 one press sends. The cloud
-# reports nothing that tells them apart, so every FB0030 keeps the step it has
-# always been sent and gets the stop packet once a bounded step has finished:
-# nothing to stop on the first kind, and a limit on how far the second goes.
-# The FBC0035 cat camera runs to its end stop too (reported on #9, firmware
-# 056) and gets the same treatment.
-PAN_STOP_AFTER_STEP = frozenset({"FB0030", "FBC0035"})
+# Every V3 camera but those above gets its step and then the stop packet, once
+# a bounded step has finished: nothing to stop on a camera that stops by
+# itself, and a limit on how far one that does not can go. It began as a list
+# of models. Some FB0030 units take a bounded step and others, with the same
+# firmware, library and feature sets, run to the end stop (#9); then the
+# FBC0035 (#9) and the FB0035 (#32) were reported running to theirs, each found
+# only by someone whose camera would not stop. A model nobody has tried now
+# gets the behaviour that is safe either way. On the maintainer's FB0030, which
+# stops by itself, its steps were the same size with the stop as without.
+#
 # How long after the step the stop is sent, counted from the step. Long enough
 # for a bounded step to have finished; on a camera that keeps going it is how
 # long it moves, about 100 of the 1336-unit sweep at the speed 60 gives.
@@ -571,7 +569,7 @@ class P2PWorker:
             "product": creds["product"],
         }
         self._p2p = p2p
-        if creds["product"] in PAN_NEEDS_STOP | PAN_STOP_AFTER_STEP:
+        if p2p.proto == "v3":
             # If a previous run died between starting a pan and stopping it,
             # this camera may still be turning. Nothing else would ever halt it,
             # so the first thing a new session does is say stop. A refusal is
@@ -856,7 +854,7 @@ class P2PWorker:
     #
     # On some FB0030 units, one press sends 60 and the view moves a few degrees:
     # small, repeatable, and the camera stops on its own. Others treat it as a
-    # speed and run to the end stop; see PAN_STOP_AFTER_STEP. Six presses, alternating
+    # speed and run to the end stop; see PAN_STEP_SETTLE. Six presses, alternating
     # direction, returned to within a fraction of a step of where they started, so
     # the step is consistent and symmetric -- it is simply not sixty of anything.
     # The integration's own comment, "matching one press in the app", is the
@@ -865,9 +863,8 @@ class P2PWorker:
     # On an MC0030 it behaves differently again, and worse: 1 was reported to turn
     # more than 45 degrees and to keep creeping before stopping (#9). What the
     # value means there, and whether a same-direction zero stops it, is not
-    # established, and nothing here guesses at it. No FB0030 behaviour suggests a
-    # stop command is needed, and sending motor commands we cannot test to a
-    # camera we do not have is how this gets worse rather than better.
+    # established, and nothing here guesses at it; it has its own timed pan,
+    # _pan_until_stopped.
     #
     # ``degrees`` is the name this API has always used and is kept so an
     # integration and an add-on of different versions still speak.
@@ -882,9 +879,6 @@ class P2PWorker:
                 self._pan_until_stopped(p2p, direction, degrees)
                 return
             step = bytes([fp.PAN_DIR[direction], degrees, 0, 0, 0, 0])
-            if product not in PAN_STOP_AFTER_STEP:
-                self._sent(p2p, fp.CMD3["PAN"], step, f"a pan {direction}")
-                return
             started = time.monotonic()
             ret = p2p.send(fp.CMD3["PAN"], step)
             if ret < 0:
