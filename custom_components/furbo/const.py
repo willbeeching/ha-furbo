@@ -44,6 +44,12 @@ BRIDGE_URL_SCHEMES: Final = ("http://", "https://")
 BRIDGE_SCAN_INTERVAL: Final = timedelta(seconds=30)
 # Relative rotation per pan button press, matching one press in the app.
 PAN_DEGREES: Final = 60
+# How long after the pan step the bridge sends the stop, per camera (#32).
+# Shorter is a finer step on a camera that keeps turning, but can cut short
+# one that takes a bounded step. Bridge 1.3.24 or later honours it.
+PAN_SECONDS_DEFAULT: Final = 1.0
+PAN_SECONDS_MIN: Final = 0.2
+PAN_SECONDS_MAX: Final = 2.0
 
 DEFAULT_SCAN_INTERVAL: Final = timedelta(minutes=5)
 MIN_SCAN_INTERVAL_SECONDS: Final = 60

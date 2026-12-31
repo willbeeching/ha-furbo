@@ -304,6 +304,21 @@ def test_an_fb0030_keeps_its_step_and_is_stopped_after_it(
     assert 0.0 <= waited[0] <= fb.PAN_STEP_SETTLE
 
 
+def test_a_shorter_time_brings_the_stop_sooner(monkeypatch: pytest.MonkeyPatch) -> None:
+    """#32: the stop follows at the time asked for. Reading the camera's
+    reply is capped at it too, or a half-second wait would last a second."""
+    fake, worker = _panner(monkeypatch, "FB0035")
+    drained: list[float] = []
+    waited: list[float] = []
+    monkeypatch.setattr(fake, "drain", drained.append)
+    monkeypatch.setattr(fb.time, "sleep", waited.append)
+    worker.pan("left", 60, 0.5)
+    assert [p[1] for p in _pans(fake)] == [60, 0], "the step, then the stop"
+    assert drained == [0.5]
+    assert len(waited) == 1
+    assert 0.0 <= waited[0] <= 0.5
+
+
 def test_an_fb0030_is_stopped_even_if_the_wait_is_cut_short(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

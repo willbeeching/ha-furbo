@@ -13,7 +13,6 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import FurboConfigEntry
 from .api import FurboError
-from .bridge import FurboBridgeClient
 from .const import PAN_DEGREES
 from .coordinator import FurboBridgeCoordinator, FurboCoordinator
 from .diary import DiaryError, async_save, diary_folder, missing
@@ -31,29 +30,33 @@ PARALLEL_UPDATES = 0
 class FurboButtonDescription(ButtonEntityDescription):
     """Describes a one-shot camera action served by the bridge."""
 
-    press_fn: Callable[[FurboBridgeClient], Awaitable[None]]
+    press_fn: Callable[[FurboBridgeCoordinator], Awaitable[None]]
 
 
 BUTTONS: tuple[FurboButtonDescription, ...] = (
     FurboButtonDescription(
         key="pan_left",
         translation_key="pan_left",
-        press_fn=lambda client: client.async_pan("left", PAN_DEGREES),
+        press_fn=lambda bridge: bridge.client.async_pan(
+            "left", PAN_DEGREES, bridge.pan_seconds
+        ),
     ),
     FurboButtonDescription(
         key="pan_right",
         translation_key="pan_right",
-        press_fn=lambda client: client.async_pan("right", PAN_DEGREES),
+        press_fn=lambda bridge: bridge.client.async_pan(
+            "right", PAN_DEGREES, bridge.pan_seconds
+        ),
     ),
     FurboButtonDescription(
         key="toss_treat",
         translation_key="toss_treat",
-        press_fn=lambda client: client.async_toss(),
+        press_fn=lambda bridge: bridge.client.async_toss(),
     ),
     FurboButtonDescription(
         key="treat_sound",
         translation_key="treat_sound",
-        press_fn=lambda client: client.async_treat_sound(),
+        press_fn=lambda bridge: bridge.client.async_treat_sound(),
     ),
 )
 
@@ -88,9 +91,7 @@ class FurboButton(FurboBridgeEntity, ButtonEntity):
 
     async def async_press(self) -> None:
         """Send the action."""
-        await self._async_action(
-            self.entity_description.press_fn(self.coordinator.client)
-        )
+        await self._async_action(self.entity_description.press_fn(self.coordinator))
 
 
 class FurboDiaryButton(FurboAccountEntity, ButtonEntity):

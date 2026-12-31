@@ -11,6 +11,11 @@ that ships to users gets an entry here.
   integration's new Pan position sensor. The number is in the camera's own
   units, which differ by model. It's cleared when the bridge reconnects to the
   camera, so an old position is never shown as current.
+- **A pan press can ask for its own time before the stop (#32).** `/api/pan`
+  takes an optional `seconds`, from 0.2 to 2, for when the stop follows the
+  step. Without it the stop still comes after one second. A shorter time gives
+  a finer step on a camera that keeps turning, such as the FB0035. The Furbo
+  Mini Cat (MC0030) keeps its own timed pan and ignores it.
 
 ## 1.3.23
 

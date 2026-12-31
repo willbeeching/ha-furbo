@@ -38,7 +38,9 @@ pet-activity data from your Furbo account.
 - **Controls** — camera power, speaker volume, night vision, barking
   sensitivity, auto pet tracking, auto zoom, voice control, treat size,
   the on/off schedule and Calm My Pet
-- **Pan** left / right, **toss treat** and **play treat sound**
+- **Pan** left / right, **toss treat** and **play treat sound**, with a
+  per-camera **Pan step time** for how far one press turns the camera (needs
+  Furbo Bridge 1.3.24 or later)
 - **Talkback is turned off in 1.2.0.** Speaking to your pet worked by opening
   a second connection to the camera, which could invalidate the one the add-on
   holds and take video and controls down with it. It returns once it runs over

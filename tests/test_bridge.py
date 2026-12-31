@@ -139,12 +139,14 @@ async def test_set_and_actions(
     state = await client.async_set(volume=55, night_mode="off")
     assert state.connected is True
     await client.async_pan("left", 60)
+    await client.async_pan("right", 60, 0.5)
     await client.async_toss()
     await client.async_treat_sound()
     bodies = [call[2] for call in aioclient_mock.mock_calls]
     assert bodies == [
         {"volume": 55, "night_mode": "off"},
         {"direction": "left", "degrees": 60},
+        {"direction": "right", "degrees": 60, "seconds": 0.5},
         {},
         {},
     ]

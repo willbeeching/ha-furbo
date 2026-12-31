@@ -9,12 +9,13 @@ from unittest.mock import AsyncMock
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.components.camera import async_get_stream_source
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, State
 from homeassistant.exceptions import HomeAssistantError
 import pytest
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
     async_fire_time_changed,
+    mock_restore_cache_with_extra_data,
 )
 
 from custom_components.furbo.bridge import BridgeState, FurboBridgeUnavailable
@@ -43,6 +44,7 @@ ENTITIES = (
     "switch.test_camera_auto_pet_tracking",
     "switch.test_camera_auto_zoom",
     "number.test_camera_speaker_volume",
+    "number.test_camera_pan_step_time",
     "select.test_camera_night_vision",
     "select.test_camera_barking_sensitivity",
     "button.test_camera_pan_left",
@@ -217,8 +219,8 @@ async def test_buttons(
             "button", "press", {"entity_id": f"button.test_camera_{key}"}, blocking=True
         )
     assert [call.args for call in mock_bridge.async_pan.await_args_list] == [
-        ("left", 60),
-        ("right", 60),
+        ("left", 60, 1.0),
+        ("right", 60, 1.0),
     ]
     mock_bridge.async_toss.assert_awaited_once()
     mock_bridge.async_treat_sound.assert_awaited_once()
@@ -595,3 +597,54 @@ async def test_an_older_bridge_is_not_asked_again(
     await hass.async_block_till_done()
 
     assert asked == 1
+
+
+async def test_pan_step_time_is_sent_with_each_press(
+    hass: HomeAssistant,
+    mock_client: AsyncMock,
+    mock_bridge: AsyncMock,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """#32: a shorter time gives a finer step; it is kept here, per camera."""
+    await setup_integration(hass, mock_config_entry, BRIDGE_OPTIONS)
+    entity_id = "number.test_camera_pan_step_time"
+    assert hass.states.get(entity_id).state == "1.0"
+    await hass.services.async_call(
+        "number", "set_value", {"entity_id": entity_id, "value": 0.5}, blocking=True
+    )
+    assert hass.states.get(entity_id).state == "0.5"
+    mock_bridge.async_set.assert_not_awaited()
+    await hass.services.async_call(
+        "button", "press", {"entity_id": "button.test_camera_pan_left"}, blocking=True
+    )
+    assert mock_bridge.async_pan.await_args.args == ("left", 60, 0.5)
+
+
+@pytest.mark.parametrize(("stored", "expected"), [(0.4, "0.4"), (5.0, "1.0")])
+async def test_pan_step_time_survives_a_restart(
+    hass: HomeAssistant,
+    mock_client: AsyncMock,
+    mock_bridge: AsyncMock,
+    mock_config_entry: MockConfigEntry,
+    stored: float,
+    expected: str,
+) -> None:
+    """The last time set comes back; one out of range falls back to 1 s."""
+    entity_id = "number.test_camera_pan_step_time"
+    mock_restore_cache_with_extra_data(
+        hass,
+        (
+            (
+                State(entity_id, str(stored)),
+                {
+                    "native_value": stored,
+                    "native_unit_of_measurement": "s",
+                    "native_min_value": 0.2,
+                    "native_max_value": 2.0,
+                    "native_step": 0.1,
+                },
+            ),
+        ),
+    )
+    await setup_integration(hass, mock_config_entry, BRIDGE_OPTIONS)
+    assert hass.states.get(entity_id).state == expected

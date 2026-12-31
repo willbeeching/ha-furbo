@@ -265,13 +265,20 @@ class FurboBridgeClient:
         """Write one or more settings and return the state read back."""
         return parse_state(await self._request("POST", "/api/settings", settings))
 
-    async def async_pan(self, direction: str, degrees: int) -> None:
-        """Rotate the camera base left or right by a relative angle."""
+    async def async_pan(
+        self, direction: str, degrees: int, seconds: float | None = None
+    ) -> None:
+        """Rotate the camera base left or right by one step.
+
+        ``seconds`` is how long after the step the bridge sends the stop. An
+        older bridge ignores it and keeps its own second.
+        """
         if direction not in PAN_DIRECTIONS:
             raise ValueError(f"direction must be one of {PAN_DIRECTIONS}")
-        await self._request(
-            "POST", "/api/pan", {"direction": direction, "degrees": degrees}
-        )
+        body: dict[str, Any] = {"direction": direction, "degrees": degrees}
+        if seconds is not None:
+            body["seconds"] = seconds
+        await self._request("POST", "/api/pan", body)
 
     async def async_toss(self) -> None:
         """Dispense a treat."""

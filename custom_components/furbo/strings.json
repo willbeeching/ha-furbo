@@ -246,6 +246,9 @@
     "number": {
       "volume": {
         "name": "Speaker volume"
+      },
+      "pan_seconds": {
+        "name": "Pan step time"
       }
     },
     "select": {

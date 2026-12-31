@@ -85,8 +85,8 @@ class FakeWorker:
         self.calls.append(("apply", (settings,)))
         return self.state
 
-    def pan(self, direction: str, degrees: int) -> None:
-        self.calls.append(("pan", (direction, degrees)))
+    def pan(self, direction: str, degrees: int, seconds: float | None = None) -> None:
+        self.calls.append(("pan", (direction, degrees, seconds)))
 
     def toss(self) -> None:
         self.calls.append(("toss", ()))
@@ -229,7 +229,23 @@ def test_pan_validates_direction() -> None:
         assert bad.status == 400
         ok = await client.post("/api/pan", headers=AUTH, json={"direction": "left", "degrees": 45})
         assert ok.status == 200
-        assert ("pan", ("left", 45)) in worker.calls
+        assert ("pan", ("left", 45, None)) in worker.calls
+
+    _run(check)
+
+
+def test_pan_takes_a_time_before_the_stop() -> None:
+    """#32: a shorter wait gives a finer step on a camera that keeps turning."""
+
+    async def check(client: TestClient, worker: FakeWorker) -> None:
+        body = {"direction": "right", "degrees": 60, "seconds": 0.5}
+        assert (await client.post("/api/pan", headers=AUTH, json=body)).status == 200
+        assert ("pan", ("right", 60, 0.5)) in worker.calls
+        for bad in (0.1, 2.5, "0.5", True):
+            body = {"direction": "right", "seconds": bad}
+            resp = await client.post("/api/pan", headers=AUTH, json=body)
+            assert resp.status == 400, bad
+        assert len([c for c in worker.calls if c[0] == "pan"]) == 1
 
     _run(check)
 
@@ -377,7 +393,7 @@ def test_commands_reach_the_camera_they_name() -> None:
             "/api/cameras/67890/pan", headers=AUTH, json={"direction": "left", "degrees": 30}
         )
         assert ("toss", ()) in workers[1].calls
-        assert ("pan", ("left", 30)) in workers[1].calls
+        assert ("pan", ("left", 30, None)) in workers[1].calls
         assert workers[0].calls == []
 
     _run(scenario, extra=["67890"])

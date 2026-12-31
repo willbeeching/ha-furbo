@@ -37,6 +37,7 @@ from .const import (
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
     MIN_SCAN_INTERVAL_SECONDS,
+    PAN_SECONDS_DEFAULT,
 )
 
 if TYPE_CHECKING:
@@ -524,6 +525,8 @@ class FurboBridgeCoordinator(DataUpdateCoordinator[BridgeState]):
         # made both wait on a diary download that has nothing to do with any
         # camera and can run for minutes.
         self.action_lock = asyncio.Lock()
+        # Set by the camera's Pan step time entity, which restores it.
+        self.pan_seconds = PAN_SECONDS_DEFAULT
 
     async def _async_update_data(self) -> BridgeState:
         """Fetch the bridge's cached camera state, verifying its identity."""

@@ -2,12 +2,18 @@
 
 from __future__ import annotations
 
-from homeassistant.components.number import NumberEntity, NumberMode
-from homeassistant.const import PERCENTAGE, EntityCategory
+from homeassistant.components.number import (
+    NumberDeviceClass,
+    NumberEntity,
+    NumberMode,
+    RestoreNumber,
+)
+from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import FurboConfigEntry
+from .const import PAN_SECONDS_MAX, PAN_SECONDS_MIN
 from .coordinator import FurboBridgeCoordinator
 from .entity import FurboBridgeEntity
 
@@ -20,10 +26,11 @@ async def async_setup_entry(
     entry: FurboConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Set up a volume entity per configured bridge."""
-    async_add_entities(
-        FurboVolumeNumber(bridge) for bridge in entry.runtime_data.bridges.values()
-    )
+    """Set up the volume and pan step time entities per configured bridge."""
+    bridges = entry.runtime_data.bridges.values()
+    entities: list[NumberEntity] = [FurboVolumeNumber(bridge) for bridge in bridges]
+    entities.extend(FurboPanSecondsNumber(bridge) for bridge in bridges)
+    async_add_entities(entities)
 
 
 class FurboVolumeNumber(FurboBridgeEntity, NumberEntity):
@@ -50,3 +57,42 @@ class FurboVolumeNumber(FurboBridgeEntity, NumberEntity):
     async def async_set_native_value(self, value: float) -> None:
         """Set the volume."""
         await self._async_apply(volume=round(value))
+
+
+class FurboPanSecondsNumber(FurboBridgeEntity, RestoreNumber):
+    """How long one pan press turns the camera before the stop (#32).
+
+    Kept in Home Assistant, not on the camera, and sent with each press.
+    """
+
+    _attr_translation_key = "pan_seconds"
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_device_class = NumberDeviceClass.DURATION
+    _attr_mode = NumberMode.BOX
+    _attr_native_min_value = PAN_SECONDS_MIN
+    _attr_native_max_value = PAN_SECONDS_MAX
+    _attr_native_step = 0.1
+    _attr_native_unit_of_measurement = UnitOfTime.SECONDS
+
+    def __init__(self, coordinator: FurboBridgeCoordinator) -> None:
+        """Initialise the pan step time entity."""
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{coordinator.device_id}_pan_seconds"
+
+    async def async_added_to_hass(self) -> None:
+        """Bring back the time set before a restart."""
+        await super().async_added_to_hass()
+        last = await self.async_get_last_number_data()
+        value = None if last is None else last.native_value
+        if value is not None and PAN_SECONDS_MIN <= value <= PAN_SECONDS_MAX:
+            self.coordinator.pan_seconds = value
+
+    @property
+    def native_value(self) -> float:
+        """Return the time the next press will use."""
+        return self.coordinator.pan_seconds
+
+    async def async_set_native_value(self, value: float) -> None:
+        """Use this time from the next press. Nothing is sent to the camera."""
+        self.coordinator.pan_seconds = round(value, 1)
+        self.async_write_ha_state()

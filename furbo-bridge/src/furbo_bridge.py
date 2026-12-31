@@ -29,9 +29,12 @@ API (all JSON; ``Authorization: Bearer <token>`` required when --token is set):
     POST /api/settings   body: any subset of camera_on, volume, night_mode,
                          bark_sensitivity, auto_tracking, auto_zoom
         -> 200 status document after reading the settings back
-    POST /api/pan        body: {"direction": "left"|"right", "degrees": 1..180}
+    POST /api/pan        body: {"direction": "left"|"right", "degrees": 1..180,
+                                "seconds": 0.2..2.0 (optional)}
                          'degrees' is the field's name, not its meaning: the
                          camera moves by its own step, not by an angle.
+                         'seconds' is when the stop follows the step (default
+                         1); the MC0030 keeps its own timed pan and ignores it.
     POST /api/toss       body: {}      (dispenses a real treat)
     POST /api/treat-sound body: {}
         -> 200 {"ok": true}
@@ -140,6 +143,11 @@ PAN_MAX_HOLD = 3.0
 # for a bounded step to have finished; on a camera that keeps going it is how
 # long it moves, about 100 of the 1336-unit sweep at the speed 60 gives.
 PAN_STEP_SETTLE = 1.0
+# The range a request may ask for instead (#32). Shorter gives a finer step on
+# a camera that keeps turning, but can cut short one that takes a bounded
+# step, which is why the default stays at a second.
+PAN_STEP_MIN = 0.2
+PAN_STEP_MAX = 2.0
 # Whether to ask the camera for sound at all, from the add-on's audio option.
 AUDIO_ENABLED = os.environ.get("FURBO_AUDIO", "").strip().lower() == "true"
 # How long a reconnect waits for the frame reader to leave the SDK.
@@ -877,8 +885,13 @@ class P2PWorker:
     #
     # ``degrees`` is the name this API has always used and is kept so an
     # integration and an add-on of different versions still speak.
-    def pan(self, direction: str, degrees: int) -> None:
-        """Rotate the camera by one step in a direction."""
+    def pan(self, direction: str, degrees: int, seconds: float | None = None) -> None:
+        """Rotate the camera by one step in a direction.
+
+        ``seconds`` is how long after the step the stop is sent, in place of
+        PAN_STEP_SETTLE.
+        """
+        settle_for = PAN_STEP_SETTLE if seconds is None else seconds
         with self._lock:
             p2p = self._ensure()
             if p2p.proto != "v3":
@@ -899,8 +912,10 @@ class P2PWorker:
             def settle() -> None:
                 # The reply is read inside the wait, not before it: once the
                 # step is accepted the stop is owed, even if reading fails.
-                p2p.drain(1.0)
-                time.sleep(max(0.0, PAN_STEP_SETTLE - (time.monotonic() - started)))
+                # Capped at the wait itself, or a short one would last the
+                # whole second of the read.
+                p2p.drain(min(1.0, settle_for))
+                time.sleep(max(0.0, settle_for - (time.monotonic() - started)))
 
             self._wait_then_stop(p2p, settle)
 
@@ -1414,7 +1429,14 @@ def create_app(
         degrees = body.get("degrees", 60)
         if isinstance(degrees, bool) or not isinstance(degrees, int) or not 1 <= degrees <= 180:
             raise ValueError("degrees must be an integer from 1 to 180")
-        await run(worker, worker.pan, direction, degrees)
+        seconds = body.get("seconds")
+        if seconds is not None and (
+            isinstance(seconds, bool)
+            or not isinstance(seconds, int | float)
+            or not PAN_STEP_MIN <= seconds <= PAN_STEP_MAX
+        ):
+            raise ValueError(f"seconds must be a number from {PAN_STEP_MIN:g} to {PAN_STEP_MAX:g}")
+        await run(worker, worker.pan, direction, degrees, seconds)
         return web.json_response({"ok": True})
 
     async def post_toss(request: web.Request) -> web.Response:

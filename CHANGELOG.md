@@ -14,6 +14,14 @@ numbers: the two are released independently and their numbers do not line up.
   reports its position only when it moves, so the sensor is unknown until the
   first pan after the bridge connects, and it updates at the next poll rather
   than live. It's under the camera's diagnostic entities.
+- **New Pan step time setting, per camera (#32).** How long one press of Pan
+  left or right turns the camera before it's told to stop, from 0.2 to 2
+  seconds, 1 by default. A shorter time gives a finer step on cameras that
+  keep turning, such as the FB0035. On a camera that takes a fixed step by
+  itself, such as some Furbo 360s, a time shorter than that step cuts it
+  short. It's under the camera's configuration entities, is kept across
+  restarts, and needs Furbo Bridge 1.3.24 or later (an older bridge ignores
+  it).
 
 ## 1.8.4
 
